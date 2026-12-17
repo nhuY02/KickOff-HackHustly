@@ -97,13 +97,13 @@ Chỉ sửa: `backend/`, `data/`, `docker-compose.yml`, `.env*`, `.gitignore`, `
 - [x] B3. Model DB, script seed, `GET /competitions`
 
 **Mốc 2: hết ngày 18/12**
-- [ ] B4. Lọc điều kiện, chấm điểm, độ sẵn sàng (có unit test)
-- [ ] B5. Information gain (có unit test)
-- [ ] B6. Trích kỹ năng từ CV và GitHub
-- [ ] B7. Case study: viết → soát → sửa
+- [x] B4. Lọc điều kiện, chấm điểm, độ sẵn sàng (có unit test)
+- [x] B5. Information gain (có unit test)
+- [x] B6. Trích kỹ năng từ CV và GitHub
+- [x] B7. Case study: viết → soát → sửa
 
 **Mốc 3: ngày 19/12 (đóng băng tính năng lúc 15:00)**
-- [ ] B8. Phân quyền, giới hạn tần suất, Model Armor, deploy backend
+- [x] B8. Phân quyền, giới hạn tần suất, Model Armor và chạy backend cục bộ. Chủ dự án phụ trách deploy công khai.
 
 ### File môi trường (làm trong B1)
 Tạo `.env.example` đúng nội dung dưới, sao chép thành `.env`, để trống các key cho người điền. `.gitignore` phải chặn `.env` và file service account. `docker-compose.yml` chạy PostgreSQL 16, đọc `.env`.
