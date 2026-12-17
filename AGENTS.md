@@ -92,9 +92,9 @@ Không tạo thư mục hay nhánh git mang tên công cụ AI. Đặt tên theo
 Chỉ sửa: `backend/`, `data/`, `docker-compose.yml`, `.env*`, `.gitignore`, `README.md`.
 
 **Mốc 1: hết ngày 17/12**
-- [ ] B1. Khung FastAPI, `/health`, docker-compose PostgreSQL, đọc `.env`
-- [ ] B2. `data/`: từ điển kỹ năng, 8–10 cuộc thi, 3 hồ sơ mẫu (IT, marketing, người mới)
-- [ ] B3. Model DB, script seed, `GET /competitions`
+- [x] B1. Khung FastAPI, `/health`, docker-compose PostgreSQL, đọc `.env`
+- [x] B2. `data/`: từ điển kỹ năng, 8–10 cuộc thi, 3 hồ sơ mẫu (IT, marketing, người mới)
+- [x] B3. Model DB, script seed, `GET /competitions`
 
 **Mốc 2: hết ngày 18/12**
 - [ ] B4. Lọc điều kiện, chấm điểm, độ sẵn sàng (có unit test)
