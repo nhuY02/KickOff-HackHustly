@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import JSON, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -12,6 +13,24 @@ class Settings(BaseSettings):
     database_url: str
     frontend_origin: str
     app_port: int
+    app_env: str = "development"
+    session_secret: str = ""
+    max_questions: int = Field(3, ge=0, le=3)
+    min_info_gain: float = Field(0.1, ge=0)
+    answer_noise_epsilon: float = Field(0.1, ge=0, le=0.5)
+    rate_limit_per_minute: int = Field(30, ge=1)
+    max_claim_revisions: int = Field(2, ge=0, le=2)
+    github_token: str = ""
+    gemini_api_key: str = ""
+    llm_model_writer: str = ""
+    llm_model_checker: str = ""
+    llm_timeout_seconds: int = Field(30, gt=0)
+    model_armor_enabled: bool = False
+    google_cloud_project: str = ""
+    google_application_credentials: str = ""
+    model_armor_location: str = ""
+    model_armor_input_template: str = ""
+    model_armor_output_template: str = ""
 
 
 settings = Settings()
@@ -47,3 +66,10 @@ class DemoProfile(Base):
     is_mock: Mapped[bool]
     skills: Mapped[list[dict]] = mapped_column(JSON)
 
+
+class Workspace(Base):
+    __tablename__ = "demo_sessions"
+
+    digest: Mapped[str] = mapped_column(primary_key=True)
+    expires: Mapped[float] = mapped_column(index=True)
+    state: Mapped[dict] = mapped_column(JSON)
