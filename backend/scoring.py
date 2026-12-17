@@ -69,16 +69,21 @@ def behavior(events, cid, now):
     return 50 + 50 * tanh(value / 5)
 
 
+def ineligible_reason(years, deadline, year, now):
+    if year not in years:
+        return "Không thuộc năm học được phép tham gia."
+    if datetime.fromisoformat(deadline).timestamp() <= now:
+        return "Đã hết hạn đăng ký."
+    return None
+
+
 def evaluate(c, state, now):
     user = state["user"]
-    result = dict(competition=c, eligible=False, ineligible_reason=None, score=None,
+    reason = ineligible_reason(c["eligible_years"], c["deadline"], user["year"], now)
+    result = dict(competition=c, eligible=False, ineligible_reason=reason, score=None,
                   readiness=None, confidence="low", breakdown=[], strengths=[],
                   missing=[], unknown=[], suggestions=[])
-    if user["year"] not in c["eligible_years"]:
-        result["ineligible_reason"] = "Không thuộc năm học được phép tham gia."
-        return result
-    if datetime.fromisoformat(c["deadline"]).timestamp() <= now:
-        result["ineligible_reason"] = "Đã hết hạn đăng ký."
+    if reason:
         return result
 
     required = c["required_skills"]

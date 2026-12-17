@@ -15,8 +15,8 @@ from starlette.exceptions import HTTPException
 from backend import inputs, studies
 from backend.db import Competition, DemoProfile, Workspace, engine, settings
 from backend.evidence import extract, initial_skills, public_commits, read_cv, set_skill, uid
-from backend.scoring import LABELS, recommend
-from backend.security import COOKIE, PRODUCTION, TTL, digest, error, guard
+from backend.scoring import LABELS, ineligible_reason, recommend
+from backend.security import COOKIE, PRODUCTION, TTL, digest, error, guard, secure_responses
 
 
 class SafeJSON(JSONResponse):
@@ -24,23 +24,30 @@ class SafeJSON(JSONResponse):
         return super().render(content).replace(b"<", b"\\u003c").replace(b">", b"\\u003e")
 
 
-app = FastAPI(title="Hustly Agent", default_response_class=SafeJSON)
+app = FastAPI(
+    title="Hustly Agent", default_response_class=SafeJSON,
+    docs_url=None, redoc_url=None, openapi_url=None, swagger_ui_oauth2_redirect_url=None,
+)
 app.middleware("http")(guard)
 app.add_middleware(
     CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"],
-    expose_headers=["X-Case-Mode"],
+    expose_headers=["X-Case-Mode", "Retry-After"],
 )
+# Outermost so CORS preflights and early rejections get the same headers.
+app.middleware("http")(secure_responses)
 
 
 @app.exception_handler(HTTPException)
 async def http_error(request, exc):
-    return error(exc.status_code, str(exc.detail))
+    detail = {"Not Found": "Không tìm thấy tài nguyên.",
+              "Method Not Allowed": "Phương thức không được hỗ trợ."}
+    return error(exc.status_code, detail.get(str(exc.detail), str(exc.detail)))
 
 
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
-    return error(422, "Dữ liệu không hợp lệ.")
+    return error(422, inputs.validation_message(exc.errors()[0]))
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -88,8 +95,10 @@ def catalog(db):
 
 
 def require_competition(db, cid):
-    if not db.get(Competition, cid):
+    competition = db.get(Competition, cid)
+    if not competition:
         raise HTTPException(404, "Không tìm thấy cuộc thi.")
+    return competition
 
 
 @app.get("/health")
@@ -103,11 +112,17 @@ def competitions(db: DB):
 
 
 @app.post("/api/auth/demo")
-def login(body: inputs.Login, response: Response, db: DB):
+def login(body: inputs.Login, request: Request, response: Response, db: DB):
     profile = db.get(DemoProfile, body.profile_id)
     if not profile:
         raise HTTPException(404, "Chưa có hồ sơ mẫu.")
     db.execute(delete(Workspace).where(Workspace.expires <= time()))
+    previous = request.cookies.get(COOKIE)
+    if previous:
+        # A profile change must invalidate the old browser session on the server too.
+        old = db.get(Workspace, digest(previous), with_for_update=True)
+        if old:
+            old.expires = time()
     user = {key: getattr(profile, key) for key in ("id", "name", "year", "interests", "goal", "consent")}
     token = secrets.token_urlsafe(32)
     state = dict(user=user, skills=initial_skills(profile), answers={}, events=[],
@@ -181,8 +196,14 @@ def answer(body: inputs.Answer, db: DB, owner: Owner):
 
 @app.post("/api/me/events", status_code=204)
 def event(body: inputs.Event, db: DB, owner: Consenting):
-    require_competition(db, body.competition_id)
-    owner.state["events"].append(dict(at=time(), **body.model_dump()))
+    competition = require_competition(db, body.competition_id)
+    now = time()
+    if body.type == "register":
+        reason = ineligible_reason(competition.eligible_years, competition.deadline,
+                                   owner.state["user"]["year"], now)
+        if reason:
+            raise HTTPException(409, reason)
+    owner.state["events"].append(dict(at=now, **body.model_dump()))
     owner.state["events"] = owner.state["events"][-500:]
     save(owner)
 
@@ -197,7 +218,7 @@ def draft(body: inputs.Draft, response: Response, db: DB, owner: Consenting):
     db.refresh(owner)
     originals = {key: owner.state["evidence"][key] for key in evidence}
     study, fallback = studies.write_study(body.competition_id, originals)
-    response.headers["X-Case-Mode"] = "template" if fallback else "gemini"
+    response.headers["X-Case-Mode"] = "template" if fallback else "llm"
     owner.state["studies"][study["id"]] = study
     save(owner)
     return study
@@ -232,10 +253,11 @@ def portfolio(owner: Owner):
 @app.delete("/api/me/data", status_code=204)
 def erase(response: Response, db: DB, owner: Owner):
     db.delete(owner)
-    response.delete_cookie(COOKIE, path="/api")
+    response.delete_cookie(COOKIE, path="/api", secure=PRODUCTION, httponly=True, samesite="lax")
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=settings.app_port, access_log=False)
+    uvicorn.run(app, host="127.0.0.1", port=settings.app_port, access_log=False,
+                server_header=False, proxy_headers=False)

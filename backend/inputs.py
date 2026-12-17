@@ -1,9 +1,33 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-Code = Annotated[str, StringConstraints(min_length=1, max_length=80)]
-Text = Annotated[str, StringConstraints(max_length=2000)]
+Code = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[^\x00]*$")]
+Text = Annotated[str, StringConstraints(max_length=2000, pattern=r"^[^\x00]*$")]
+
+
+def validation_message(issue):
+    # Do not echo the supplied input, internal constraint names or extra keys.
+    fields = {
+        "profile_id": "Chọn một trong ba hồ sơ mẫu.",
+        "consent": "Cần xác nhận lựa chọn đồng ý hoặc từ chối.",
+        "interests": "Chọn tối đa 40 sở thích, mỗi mã từ 1 đến 80 ký tự.",
+        "goal": "Chọn một mục tiêu trong danh sách.",
+        "answer": "Chọn một trong bốn câu trả lời.",
+        "username": "Nhập tên tài khoản GitHub hợp lệ.",
+        "file": "Cần đính kèm một tệp CV.",
+        "claims": "Gửi từ 1 đến 12 nhận định, mỗi ý từ 1 đến 2.000 ký tự.",
+        "approved": "Cần xác nhận trạng thái duyệt.",
+        "competition_id": "Cần chọn cuộc thi hợp lệ.",
+        "skill_code": "Cần chọn kỹ năng hợp lệ.",
+        "type": "Loại tương tác không hợp lệ.",
+    }
+    key = next((k for k in issue["loc"] if k in fields), None)
+    if issue["type"] == "string_too_long":
+        return f'Nội dung vượt quá {issue["ctx"]["max_length"]} ký tự.'
+    if issue["type"] == "json_invalid":
+        return "Nội dung JSON không hợp lệ."
+    return fields.get(key, "Dữ liệu không hợp lệ. Kiểm tra các trường đã nhập.")
 
 
 class Input(BaseModel):
@@ -18,6 +42,11 @@ class Preferences(Input):
     interests: list[Code] = Field(max_length=40)
     goal: Literal["experience", "prize", "certificate", "career"]
     consent: bool
+
+    @field_validator("interests")
+    @classmethod
+    def unique_interests(cls, values):
+        return list(dict.fromkeys(value.casefold() for value in values))
 
 
 class Answer(Input):

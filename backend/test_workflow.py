@@ -1,3 +1,4 @@
+from datetime import datetime
 from time import time
 from unittest import TestCase
 from unittest.mock import patch
@@ -65,6 +66,11 @@ class MathTests(TestCase):
 class Workflow(TestCase):
     def setUp(self):
         windows.clear()
+        self.addCleanup(windows.clear)
+        # Demo deadlines are fixed in January 2027. The live app uses server time.
+        now = datetime.fromisoformat("2026-12-17T16:00:00+07:00").timestamp()
+        self.enterContext(patch("backend.scoring.time", return_value=now))
+        self.enterContext(patch("backend.main.time", return_value=now))
         engine = create_engine("sqlite://", poolclass=StaticPool,
                                connect_args={"check_same_thread": False})
         self.addCleanup(engine.dispose)
@@ -163,3 +169,76 @@ class Workflow(TestCase):
         self.assertEqual(self.client.get("/api/me/skills", headers={"Origin": "https://other.test"}).status_code, 403)
         with patch.object(settings, "rate_limit_per_minute", 1):
             self.assertEqual(self.client.get("/api/competitions").status_code, 429)
+
+    def test_profile_switch_invalidates_previous_cookie(self):
+        c = self.login()
+        token = c.cookies.get("hustly_session")
+        login = c.post("/api/auth/demo", json={"profile_id": "lan"})
+        self.assertEqual(login.json()["user"]["id"], "lan")
+        self.assertIn("HttpOnly", login.headers["set-cookie"])
+        self.assertIn("SameSite=lax", login.headers["set-cookie"])
+        self.client.cookies.set("hustly_session", token)
+        self.assertEqual(self.client.get("/api/me/skills").status_code, 401)
+        self.assertEqual(c.get("/api/me/skills").status_code, 200)
+
+    def test_cannot_register_if_ineligible_or_past_deadline(self):
+        c = self.login("newbie", True)
+        path = "/api/me/recommendations"
+        before = c.get(path).json()
+        event = dict(type="register", competition_id="c2")
+        self.assertEqual(c.post("/api/me/events", json=event).status_code, 409)
+        event["competition_id"] = "c1"
+        deadline = next(r["competition"]["deadline"] for r in before["items"]
+                        if r["competition"]["id"] == "c1")
+        with patch("backend.main.time", return_value=datetime.fromisoformat(deadline).timestamp()):
+            # Refresh the test session so the deadline, not session expiry, drives the result.
+            later = self.login("newbie", True)
+            response = later.post("/api/me/events", json=event)
+            self.assertEqual(response.status_code, 409)
+            self.assertIn("hết hạn", response.json()["error"]["message"])
+
+    def test_catalog_facts_and_recommendations_repeat_five_times(self):
+        c = self.login()
+        catalog = {r["id"]: r for r in c.get("/api/competitions").json()["items"]}
+        results = [c.get("/api/me/recommendations").json() for _ in range(5)]
+        for result in results:
+            self.assertEqual(result, results[0])
+            self.assertEqual({r["competition"]["id"]: r["competition"] for r in result["items"]},
+                             catalog)
+            self.assertEqual(result["items"][0]["competition"]["id"], "c2")
+
+    def test_invalid_input_no_stale_result_or_mutation(self):
+        c = self.login(consent=True)
+        prefs = dict(interests=["AI", "ai"], goal="experience", consent=True)
+        url = "/api/me/preferences"
+        self.assertEqual(c.put(url, json=prefs).json()["interests"], ["ai"])
+        before = c.get("/api/me/recommendations").json()
+        bad = c.put(url, json={**prefs, "interests": ["web"] * 41})
+        self.assertEqual(bad.status_code, 422)
+        self.assertIn("40", bad.json()["error"]["message"])
+        self.assertEqual(set(bad.json()), {"error"})
+        self.assertEqual(c.get("/api/me/recommendations").json(), before)
+        for text in ("", "a" * 2001, "ý. " * 13, "CV\x00"):
+            res = c.post("/api/me/case-studies", json=dict(competition_id="c1", role=text))
+            self.assertEqual(res.status_code, 422)
+            self.assertEqual(set(res.json()), {"error"})
+        self.assertEqual(c.get("/api/me/portfolio").json(), {"items": []})
+
+    def test_invalid_cv_and_unknown_repository(self):
+        c = self.login(consent=True)
+        before = c.get("/api/me/skills").json()
+        for filename, content, status in [("cv.txt", b"x" * 2_000_001, 413),
+                                           ("cv.pdf", b"not a PDF", 422),
+                                           ("cv.zip", b"wrong type", 415)]:
+            self.assertEqual(c.post("/api/me/cv", files={"file": (filename, content)}).status_code, status)
+        self.assertEqual(c.get("/api/me/skills").json(), before)
+        draft = c.post("/api/me/case-studies", json=dict(
+            competition_id="c1", repo_url="https://github.com/minh/unknown"))
+        self.assertIn("commit", draft.json()["error"]["message"])
+
+    def test_text_is_escaped_in_transit(self):
+        c = self.login(consent=True)
+        text = "<script>demo</script>"
+        res = c.post("/api/me/case-studies", json=dict(competition_id="c1", role=text))
+        self.assertNotIn("<script>", res.text)
+        self.assertIn(text, res.json()["claims"][0]["text"])
