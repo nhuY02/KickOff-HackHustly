@@ -1,0 +1,200 @@
+[
+  {
+    "id": "it",
+    "name": "Nguyễn Quang Minh",
+    "bio": "Làm backend và phân tích dữ liệu. Muốn tìm cơ hội thực tập.",
+    "tribe": "Công nghệ",
+    "birth_date": "2005-04-08",
+    "gender": "Nam",
+    "province": "Đà Nẵng",
+    "school": "Đại học Kỹ thuật Mẫu",
+    "domains": [
+      "it",
+      "web",
+      "ai"
+    ],
+    "skillset": [
+      "python",
+      "api",
+      "sql"
+    ],
+    "projects": [
+      "API cửa hàng sinh viên"
+    ],
+    "participated": [
+      "c5"
+    ],
+    "organized": [],
+    "goal": "career",
+    "links": {
+      "github": "https://github.com/hustly-it-fixture",
+      "website": "https://example.invalid/it"
+    },
+    "cv_url": null,
+    "share_url": "https://example.invalid/profile/it",
+    "is_mock": true,
+    "skills": [
+      {
+        "code": "python",
+        "label": "Python",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "it-python",
+            "quote": "Viết script Python xử lý CSV"
+          }
+        ]
+      },
+      {
+        "code": "api",
+        "label": "Xây dựng API",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "it-api",
+            "quote": "Xây API bán hàng"
+          }
+        ]
+      },
+      {
+        "code": "sql",
+        "label": "SQL",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "it-sql",
+            "quote": "Viết truy vấn SQL thống kê đơn hàng"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "marketing",
+    "name": "Trần Phương Lan",
+    "bio": "Mình thích nghiên cứu khách hàng và xây dựng nội dung.",
+    "tribe": "Truyền thông",
+    "birth_date": "2005-09-15",
+    "gender": "Nữ",
+    "province": "Hà Nội",
+    "school": "Đại học Kinh doanh Mẫu",
+    "domains": [
+      "marketing",
+      "design"
+    ],
+    "skillset": [
+      "content",
+      "research",
+      "pitch"
+    ],
+    "projects": [
+      "Truyền thông tuyển thành viên CLB"
+    ],
+    "participated": [
+      "c6"
+    ],
+    "organized": [
+      "c4"
+    ],
+    "goal": "experience",
+    "links": {
+      "github": null,
+      "website": "https://example.invalid/marketing"
+    },
+    "cv_url": "https://example.invalid/marketing-cv.pdf",
+    "share_url": "https://example.invalid/profile/marketing",
+    "is_mock": true,
+    "skills": [
+      {
+        "code": "content",
+        "label": "Viết nội dung",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "marketing-content",
+            "quote": "Viết bài giới thiệu CLB"
+          }
+        ]
+      },
+      {
+        "code": "research",
+        "label": "Nghiên cứu thị trường",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "marketing-research",
+            "quote": "Khảo sát nhu cầu sinh viên"
+          }
+        ]
+      },
+      {
+        "code": "pitch",
+        "label": "Thuyết trình",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "marketing-pitch",
+            "quote": "Trình bày kế hoạch truyền thông"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "newbie",
+    "name": "Lê Minh An",
+    "bio": "Mong tìm cuộc thi đầu tiên để học cách làm việc nhóm.",
+    "tribe": "Cộng đồng",
+    "birth_date": "2007-01-22",
+    "gender": null,
+    "province": "Cần Thơ",
+    "school": "Đại học Mẫu",
+    "domains": [
+      "social",
+      "startup"
+    ],
+    "skillset": [
+      "team"
+    ],
+    "projects": [
+      "Ngày hội chào tân sinh viên"
+    ],
+    "participated": [],
+    "organized": [],
+    "goal": "experience",
+    "links": {
+      "github": null,
+      "website": "https://example.invalid/newbie"
+    },
+    "cv_url": null,
+    "share_url": "https://example.invalid/profile/newbie",
+    "is_mock": true,
+    "skills": [
+      {
+        "code": "team",
+        "label": "Làm việc nhóm",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "newbie-team",
+            "quote": "Phối hợp tổ chức ngày hội lớp"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     llm_model_writer: str = ""
     llm_model_checker: str = ""
     llm_timeout_seconds: int = Field(30, gt=0)
+    max_agent_steps: int = Field(8, ge=1, le=32)
+    approval_ttl_minutes: int = Field(30, ge=1, le=1440)
     model_armor_enabled: bool = False
     google_cloud_project: str = ""
     google_application_credentials: str = ""
@@ -66,6 +68,14 @@ class DemoProfile(Base):
     consent: Mapped[bool]
     is_mock: Mapped[bool]
     skills: Mapped[list[dict]] = mapped_column(JSON)
+
+
+class HustlyProfile(Base):
+    """Immutable, synthetic Hustly data. Edits always belong to a private session."""
+
+    __tablename__ = "hustly_profiles"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
 
 
 class Workspace(Base):
