@@ -35,3 +35,9 @@ B1–B7 đã triển khai. B8 đã có phiên, phân quyền, giới hạn, tíc
 - C4 chuyển sang Vilao theo cấu hình hiện hành. Model claude-3-sonnet trả 403 và không có trong danh sách của khóa thử. Theo yêu cầu của chủ dự án, chỉ máy local chuyển sang claude-sonnet-5-5 cho cả viết và soát. **Antigravity cần sửa thông báo xin phép trong ProfileView.tsx** để không ghi cứng tên model cũ. Trước khi dùng dữ liệu thật hãy ghi rõ bên nhận dữ liệu và phạm vi gửi.
 - Lần chạy thật với model mới trả X-Case-Mode=template do KeyError. Luồng mẫu qua duyệt, cách ly và xóa được kiểm tra thành công. Đã sửa bộ đọc phản hồi, thêm kiểm tra theo từng bước và log tên trường cố định, không lưu nội dung. Lỗi gốc chưa xác định được chính xác. Sau sửa chỉ thử bằng dữ liệu mô phỏng. Chưa xác minh thành công bước viết và soát bằng LLM thật. Model Armor vẫn tắt ở máy local.
 - Chạy kiểm tra ngoại tuyến theo README. Chỉ chạy --live-llm nếu chấp nhận dùng tín dụng API. Không lấy kết quả ở chế độ template làm bằng chứng model hoạt động.
+
+## Codex · Chuyển sang agent theo mục 8 mới (17/12)
+
+- B0 đã rà lại backend và 28 trang QA. Giữ bộ tính điểm, Information Gain, trích kỹ năng, đối chiếu nguồn, kiểm tra tác giả GitHub, session và các chốt bảo mật C2/C6. Các API cũ sửa kỹ năng, ghi sự kiện, duyệt trực tiếp bản nháp không phù hợp HITL mới. Không nối các nút duyệt mới vào API ghi cũ.
+- B1 thêm bảng hustly_profiles và ba hồ sơ giả lập it, marketing, newbie. Domain và skillset là tự khai. Không suy năm học từ ngày sinh. Giữ 8 cuộc thi, từ điển kỹ năng, seed theo ID. Cấu hình local cũ được bảo toàn. Thêm MAX_AGENT_STEPS và APPROVAL_TTL_MINUTES.
+- B1b dùng OpenAI SDK, endpoint Vilao lấy từ môi trường. Mã kiểm tra ngẫu nhiên chỉ sinh sau khi nhận tool_calls. Lần đầu chưa xác nhận được tool_calls (ModelFormatError). Không coi kết quả mô phỏng là đã đạt B1b.

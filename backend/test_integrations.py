@@ -7,7 +7,10 @@ from fastapi import HTTPException
 
 from backend.db import settings
 from backend.evidence import public_commits
-from backend.studies import UnsafeInput, armor, generate, write_study
+from openai import APIStatusError
+
+from backend.llm import UnsafeInput, armor
+from backend.studies import generate, write_study
 
 
 class IntegrationTests(TestCase):
@@ -34,22 +37,26 @@ class IntegrationTests(TestCase):
                 "lan/demo": [dict(quote="Viết API", sha="abc", author="Lan")]})
 
     def test_model_input_and_output(self):
-        with patch("backend.studies.armor") as screen, patch("backend.studies.httpx.post") as post:
-            post.return_value.raise_for_status.return_value.json.return_value = {
-                "choices": [{"message": {"content": "{}"}}]}
+        def reply(request):
+            payload = json.loads(request.content)
+            self.assertTrue(request.url.path.endswith("/chat/completions"))
+            self.assertNotIn("tools", payload)
+            self.assertEqual(payload["temperature"], 0)
+            self.assertEqual(payload["messages"][0]["role"], "system")
+            return httpx.Response(200, json={"choices": [{"index": 0, "finish_reason": "stop",
+                "message": {"role": "assistant", "content": "{}"}}]})
+
+        with patch("backend.llm.armor") as screen, patch(
+                "backend.llm.Client", return_value=httpx.Client(transport=httpx.MockTransport(reply))):
             self.assertEqual(generate("writer", "test", {}), {})
             self.assertEqual([c.args[1] for c in screen.call_args_list], [False, True])
-            self.assertTrue(post.call_args.args[0].endswith("/chat/completions"))
-            self.assertNotIn("tools", post.call_args.kwargs["json"])
-            self.assertEqual(post.call_args.kwargs["json"]["temperature"], 0)
-            self.assertEqual(post.call_args.kwargs["json"]["messages"][0]["role"], "system")
 
     def test_armor_block(self):
         self.enterContext(patch.multiple(settings, model_armor_enabled=True,
                           google_application_credentials="", model_armor_location="us-central1",
                           google_cloud_project="demo", model_armor_input_template="test"))
         self.enterContext(patch("google.auth.default", return_value=(Mock(token="test"), None)))
-        with patch("backend.studies.httpx.post") as post:
+        with patch("backend.llm.httpx.post") as post:
             post.return_value.raise_for_status.return_value.json.return_value = {
                 "sanitizationResult": {"invocationResult": "SUCCESS", "filterMatchState": "MATCH_FOUND"}}
             with self.assertRaises(ValueError):
@@ -66,19 +73,13 @@ class IntegrationTests(TestCase):
             self.assertNotIn("private detail", str(logs.output))
             self.assertNotIn("Lập trình", str(logs.output))
 
-    def test_transient_failure_only_retried_once(self):
-        request = httpx.Request("POST", "https://model.test")
-        ok = httpx.Response(200, request=request, json={"choices": [{"message": {"content": "{}"}}]})
-        with patch("backend.studies.sleep") as pause, patch("backend.studies.httpx.post") as post:
-            post.side_effect = [httpx.Response(503, request=request), ok]
-            self.assertEqual(generate("writer", "test", {}), {})
-            self.assertEqual(post.call_count, 2)
-            pause.assert_called_once()
-            post.reset_mock()
-            post.side_effect = [httpx.Response(401, request=request)]
-            with self.assertRaises(httpx.HTTPStatusError):
-                generate("writer", "test", {})
-            self.assertEqual(post.call_count, 1)
+    def test_no_automatic_retry_on_failed_model_request(self):
+        for status in (401, 503):
+            handler = Mock(return_value=httpx.Response(status, json={"error": "offline"}))
+            with patch("backend.llm.Client", return_value=httpx.Client(transport=httpx.MockTransport(handler))):
+                with self.assertRaises(APIStatusError):
+                    generate("writer", "test", {})
+            handler.assert_called_once()
 
     def test_rejected_claim_cannot_return_after_checker_timeout(self):
         evidence = {"a": dict(field="experience", quote="Xây API", source="self")}
@@ -91,8 +92,8 @@ class IntegrationTests(TestCase):
         self.assertEqual(result["claims"], [])
 
     def test_model_armor_match_stops_generation(self):
-        with patch("backend.studies.armor", side_effect=UnsafeInput()), \
-                patch("backend.studies.httpx.post") as post, self.assertRaises(HTTPException) as ctx:
+        with patch("backend.llm.armor", side_effect=UnsafeInput()), \
+                patch("backend.llm.httpx.post") as post, self.assertRaises(HTTPException) as ctx:
             write_study("c1", {"a": dict(field="role", quote="test", source="self")})
         self.assertEqual(ctx.exception.status_code, 422)
         post.assert_not_called()
