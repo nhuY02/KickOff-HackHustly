@@ -1,0 +1,170 @@
+[
+  {
+    "id": "c1",
+    "title": "AI vì cộng đồng",
+    "tags": [
+      "ai",
+      "social"
+    ],
+    "required_skills": [
+      "python",
+      "ml",
+      "pitch"
+    ],
+    "eligible_years": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "deadline": "2027-01-10T23:59:00+07:00",
+    "prize": "2 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c2",
+    "title": "Backend Sprint",
+    "tags": [
+      "it",
+      "web"
+    ],
+    "required_skills": [
+      "api",
+      "python",
+      "sql"
+    ],
+    "eligible_years": [
+      3,
+      4
+    ],
+    "deadline": "2027-01-11T23:59:00+07:00",
+    "prize": "3 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c3",
+    "title": "Dấu ấn thương hiệu",
+    "tags": [
+      "marketing"
+    ],
+    "required_skills": [
+      "research",
+      "content",
+      "pitch"
+    ],
+    "eligible_years": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "deadline": "2027-01-12T23:59:00+07:00",
+    "prize": "4 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c4",
+    "title": "Ý tưởng xanh",
+    "tags": [
+      "social",
+      "startup"
+    ],
+    "required_skills": [
+      "team",
+      "pitch"
+    ],
+    "eligible_years": [
+      1,
+      2
+    ],
+    "deadline": "2027-01-13T23:59:00+07:00",
+    "prize": "5 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c5",
+    "title": "Góc nhìn dữ liệu",
+    "tags": [
+      "data",
+      "ai"
+    ],
+    "required_skills": [
+      "sql",
+      "python",
+      "research"
+    ],
+    "eligible_years": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "deadline": "2027-01-14T23:59:00+07:00",
+    "prize": "6 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c6",
+    "title": "Chuyện trong trường",
+    "tags": [
+      "marketing",
+      "design"
+    ],
+    "required_skills": [
+      "content",
+      "design",
+      "team"
+    ],
+    "eligible_years": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "deadline": "2027-01-15T23:59:00+07:00",
+    "prize": "7 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c7",
+    "title": "Khởi nghiệp sinh viên",
+    "tags": [
+      "startup"
+    ],
+    "required_skills": [
+      "budget",
+      "research",
+      "pitch"
+    ],
+    "eligible_years": [
+      2,
+      3,
+      4
+    ],
+    "deadline": "2027-01-16T23:59:00+07:00",
+    "prize": "8 triệu đồng",
+    "is_mock": true
+  },
+  {
+    "id": "c8",
+    "title": "Thiết kế trải nghiệm",
+    "tags": [
+      "design",
+      "web"
+    ],
+    "required_skills": [
+      "design",
+      "research",
+      "team"
+    ],
+    "eligible_years": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "deadline": "2027-01-17T23:59:00+07:00",
+    "prize": "9 triệu đồng",
+    "is_mock": true
+  }
+]

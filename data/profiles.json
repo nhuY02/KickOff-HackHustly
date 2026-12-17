@@ -1,0 +1,133 @@
+[
+  {
+    "id": "minh",
+    "name": "Minh",
+    "year": 4,
+    "interests": [
+      "it",
+      "ai"
+    ],
+    "goal": "career",
+    "consent": false,
+    "is_mock": true,
+    "skills": [
+      {
+        "code": "python",
+        "label": "Python",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "minh-python",
+            "quote": "Viết script Python xử lý CSV"
+          }
+        ]
+      },
+      {
+        "code": "api",
+        "label": "Xây dựng API",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "minh-api",
+            "quote": "Xây API bán hàng"
+          }
+        ]
+      },
+      {
+        "code": "sql",
+        "label": "SQL",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "minh-sql",
+            "quote": "Viết truy vấn SQL thống kê đơn hàng"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "lan",
+    "name": "Lan",
+    "year": 3,
+    "interests": [
+      "marketing"
+    ],
+    "goal": "experience",
+    "consent": false,
+    "is_mock": true,
+    "skills": [
+      {
+        "code": "content",
+        "label": "Viết nội dung",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "lan-content",
+            "quote": "Viết bài giới thiệu CLB"
+          }
+        ]
+      },
+      {
+        "code": "research",
+        "label": "Nghiên cứu thị trường",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "lan-research",
+            "quote": "Khảo sát nhu cầu sinh viên"
+          }
+        ]
+      },
+      {
+        "code": "pitch",
+        "label": "Thuyết trình",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "lan-pitch",
+            "quote": "Trình bày kế hoạch truyền thông"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "newbie",
+    "name": "An",
+    "year": 1,
+    "interests": [
+      "social"
+    ],
+    "goal": "experience",
+    "consent": false,
+    "is_mock": true,
+    "skills": [
+      {
+        "code": "team",
+        "label": "Làm việc nhóm",
+        "status": "yes",
+        "level": "used_in_project",
+        "source": "self",
+        "evidence": [
+          {
+            "id": "newbie-team",
+            "quote": "Phối hợp tổ chức ngày hội lớp"
+          }
+        ]
+      }
+    ]
+  }
+]
