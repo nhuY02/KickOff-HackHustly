@@ -70,7 +70,7 @@ class Workflow(TestCase):
         self.addCleanup(engine.dispose)
         seed(engine)
         self.enterContext(patch("backend.main.engine", engine))
-        self.enterContext(patch.object(settings, "gemini_api_key", ""))
+        self.enterContext(patch.object(settings, "llm_api_key", ""))
         self.client = TestClient(app)
 
     def login(self, name="minh", consent=False):

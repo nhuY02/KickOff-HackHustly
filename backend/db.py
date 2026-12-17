@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(30, ge=1)
     max_claim_revisions: int = Field(2, ge=0, le=2)
     github_token: str = ""
-    gemini_api_key: str = ""
+    llm_api_key: str = ""
+    llm_base_url: str = ""
     llm_model_writer: str = ""
     llm_model_checker: str = ""
     llm_timeout_seconds: int = Field(30, gt=0)
