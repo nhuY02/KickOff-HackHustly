@@ -1,24 +1,46 @@
 import asyncio
+from contextlib import asynccontextmanager
 import json
+import logging
 import secrets
+import threading
 from time import time
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request, Response, UploadFile
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import Depends, FastAPI, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from starlette.exceptions import HTTPException
 
-from backend import agent, contributions, inputs, studies, team_tools, teams
-from backend.db import Competition, DemoProfile, Workspace, engine, settings
-from backend.evidence import analyze_github, extract, initial_skills, public_commits, read_cv, set_skill, uid
+from backend import agent, auth, contributions, inputs, matchmaking, studies, team_chat, team_tools, teams
+from backend.db import Account, Competition, DemoProfile, Workspace, engine, settings
+from backend.realtime import broker
+from backend.evidence import (
+    analyze_github,
+    extract,
+    fetch_github_profile_repos,
+    initial_skills,
+    public_commits,
+    read_cv,
+    set_skill,
+    uid,
+)
 from backend.scoring import LABELS, ineligible_reason, recommend
+from backend.logging_config import safe_trace, setup_logging
 from backend.security import COOKIE, PRODUCTION, TTL, digest, error, guard, secure_responses
+
+setup_logging()
+app_logger = logging.getLogger("hustly.app")
+cron_logger = logging.getLogger("hustly.cron")
+db_logger = logging.getLogger("hustly.db")
 
 
 class SafeJSON(JSONResponse):
@@ -26,15 +48,62 @@ class SafeJSON(JSONResponse):
         return super().render(content).replace(b"<", b"\\u003c").replace(b">", b"\\u003e")
 
 
+async def _periodic_notification_cron():
+    """Background cron task: periodically scans active sessions for high-fit competitions & approaching deadlines (deduplicated)."""
+    while True:
+        try:
+            await asyncio.sleep(60)
+            with Session(engine, expire_on_commit=False) as sdb, sdb.begin():
+                comps = catalog(sdb)
+                now = time()
+                rows = sdb.scalars(select(Workspace).where(Workspace.expires > now)).all()
+                for row in rows:
+                    prefs = row.state.get("notification_prefs", {"enabled": True, "frequency": "weekly_2"})
+                    if not prefs.get("enabled", True) or prefs.get("frequency") == "off":
+                        continue
+                    res = agent.scan_competition_notifications(row.state, comps)
+                    if res["added_count"] > 0:
+                        flag_modified(row, "state")
+                        cron_logger.info(
+                            "Notification scan added %d item(s) for active session",
+                            res["added_count"],
+                        )
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            # Never crash the background cron loop on transient DB errors
+            cron_logger.warning(
+                "Notification cron error (%s) at %s",
+                type(exc).__name__,
+                safe_trace(exc),
+            )
+            continue
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    app_logger.info("Hustly backend starting (env=%s)", settings.app_env)
+    task = asyncio.create_task(_periodic_notification_cron())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        app_logger.info("Hustly backend stopped")
+
+
 app = FastAPI(
-    title="Hustly Agent", default_response_class=SafeJSON,
+    title="Hustly Agent", default_response_class=SafeJSON, lifespan=lifespan,
     docs_url=None, redoc_url=None, openapi_url=None, swagger_ui_oauth2_redirect_url=None,
 )
 app.middleware("http")(guard)
 app.add_middleware(
     CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"],
-    expose_headers=["X-Case-Mode", "Retry-After"],
+    expose_headers=["X-Case-Mode", "Retry-After", "X-Request-Id"],
 )
 # Outermost so CORS preflights and early rejections get the same headers.
 app.middleware("http")(secure_responses)
@@ -54,6 +123,13 @@ async def invalid(request, exc):
 
 @app.exception_handler(SQLAlchemyError)
 async def db_error(request, exc):
+    db_logger.error(
+        "Database error (%s) on %s %s at %s",
+        type(exc).__name__,
+        request.method,
+        request.url.path,
+        safe_trace(exc),
+    )
     return error(503, "Không truy cập được cơ sở dữ liệu.")
 
 
@@ -116,35 +192,370 @@ def competitions(db: DB):
 PROFILE_ALIAS = {"it": "minh", "marketing": "lan", "newbie": "newbie", "minh": "minh", "lan": "lan"}
 
 
-@app.post("/api/auth/demo")
-def login(body: inputs.Login, request: Request, response: Response, db: DB):
-    profile = db.get(DemoProfile, PROFILE_ALIAS[body.profile_id])
-    if not profile:
-        raise HTTPException(404, "Chưa có hồ sơ mẫu.")
+def _open_session_for_profile(
+    db,
+    request: Request,
+    response: Response,
+    profile: DemoProfile,
+    *,
+    account: Account | None = None,
+):
     now = time()
     for expired in db.scalars(select(Workspace).where(Workspace.expires <= now).with_for_update()):
         teams.erase_memberships(db, expired)
         db.delete(expired)
     previous = request.cookies.get(COOKIE)
     if previous:
-        # A profile change must invalidate the old browser session on the server too.
         old = db.get(Workspace, digest(previous), with_for_update=True)
         if old:
             teams.erase_memberships(db, old)
             old.expires = time()
     user = {key: getattr(profile, key) for key in ("id", "name", "year", "interests", "goal", "consent")}
+    if account:
+        user["email"] = account.email
+        user["auth_type"] = "account"
     token = secrets.token_urlsafe(32)
-    state = dict(user=user, skills=initial_skills(profile), answers={}, events=[],
-                 repos={}, studies={}, evidence={}, team_invite_id=uid())
+    if account and isinstance(account.saved_state, dict) and account.saved_state.get("profile_meta"):
+        saved = account.saved_state
+        state = dict(
+            user=user,
+            skills=saved.get("skills") or initial_skills(profile),
+            profile_meta=saved["profile_meta"],
+            answers=saved.get("answers", {}),
+            events=saved.get("events", []),
+            repos=saved.get("repos", {}),
+            studies=saved.get("studies", {}),
+            evidence=saved.get("evidence", {}),
+            contributions=saved.get("contributions", []),
+            team_invite_id=uid(),
+        )
+    else:
+        state = dict(
+            user=user,
+            skills=initial_skills(profile),
+            answers={},
+            events=[],
+            repos={},
+            studies={},
+            evidence={},
+            team_invite_id=uid(),
+        )
     agent.ensure_agent_state(state)
     db.add(Workspace(digest=digest(token), expires=time() + TTL, state=state))
     response.set_cookie(COOKIE, token, httponly=True, secure=PRODUCTION,
                         samesite="lax", max_age=TTL, path="/api")
+    return user
+
+
+@app.post("/api/auth/demo")
+def login(body: inputs.Login, request: Request, response: Response, db: DB):
+    profile = db.get(DemoProfile, PROFILE_ALIAS[body.profile_id])
+    if not profile:
+        raise HTTPException(404, "Chưa có hồ sơ mẫu.")
+    user = _open_session_for_profile(db, request, response, profile)
     return {"user": user}
+
+
+@app.post("/api/auth/register")
+def register_account(body: inputs.RegisterInput, db: DB):
+    email = auth.normalize_email(body.email)
+    auth.validate_password_strength(body.password)
+    existing = db.scalar(select(Account).where(Account.email == email))
+    if existing and existing.email_verified:
+        raise HTTPException(409, "Email này đã được đăng ký. Hãy đăng nhập hoặc chọn Quên mật khẩu.")
+    code = auth.generate_otp()
+    now = time()
+    if existing:
+        existing.name = body.name.strip()
+        existing.password_hash = auth.hash_password(body.password)
+        existing.verify_code_hash = auth.hash_otp(email, code)
+        existing.verify_expires = now + auth.OTP_TTL_SECONDS
+        account = existing
+    else:
+        account = Account(
+            id=f"acc-{uid()[:12]}",
+            email=email,
+            name=body.name.strip(),
+            password_hash=auth.hash_password(body.password),
+            email_verified=False,
+            verify_code_hash=auth.hash_otp(email, code),
+            verify_expires=now + auth.OTP_TTL_SECONDS,
+            created_at=now,
+        )
+        db.add(account)
+    db.flush()
+    auth.ensure_account_profile_rows(db, account)
+    delivery = auth.send_email_otp(email, code, purpose="verify")
+    return {
+        "ok": True,
+        "email": email,
+        "requires_verification": True,
+        "delivery": delivery["delivery"],
+        "message": "Đã gửi mã xác thực 6 số tới email của bạn. Vui lòng kiểm tra hộp thư (hoặc thư mục Spam).",
+    }
+
+
+@app.post("/api/auth/verify-email")
+def verify_email_account(body: inputs.VerifyEmailInput, request: Request, response: Response, db: DB):
+    email = auth.normalize_email(body.email)
+    account = db.scalar(select(Account).where(Account.email == email))
+    if not account:
+        raise HTTPException(404, "Không tìm thấy tài khoản với email này.")
+    if not auth.verify_otp(email, body.code, account.verify_code_hash, account.verify_expires):
+        raise HTTPException(400, "Mã xác thực không đúng hoặc đã hết hạn.")
+    account.email_verified = True
+    account.verify_code_hash = None
+    account.verify_expires = None
+    profile = auth.ensure_account_profile_rows(db, account)
+    user = _open_session_for_profile(db, request, response, profile, account=account)
+    return {"user": user, "verified": True}
+
+
+@app.post("/api/auth/resend-verification")
+def resend_verification(body: inputs.EmailOnlyInput, db: DB):
+    email = auth.normalize_email(body.email)
+    account = db.scalar(select(Account).where(Account.email == email))
+    if not account:
+        raise HTTPException(404, "Không tìm thấy tài khoản với email này.")
+    if account.email_verified:
+        return {"ok": True, "already_verified": True, "message": "Email đã được xác thực trước đó."}
+    code = auth.generate_otp()
+    account.verify_code_hash = auth.hash_otp(email, code)
+    account.verify_expires = time() + auth.OTP_TTL_SECONDS
+    delivery = auth.send_email_otp(email, code, purpose="verify")
+    return {
+        "ok": True,
+        "email": email,
+        "delivery": delivery["delivery"],
+        "message": "Đã gửi lại mã xác thực 6 số tới email của bạn.",
+    }
+
+
+@app.post("/api/auth/login")
+def login_account(body: inputs.LoginInput, request: Request, response: Response, db: DB):
+    email = auth.normalize_email(body.email)
+    account = db.scalar(select(Account).where(Account.email == email))
+    if not account or not auth.verify_password(body.password, account.password_hash):
+        raise HTTPException(401, "Email hoặc mật khẩu không chính xác.")
+    if not account.email_verified:
+        raise HTTPException(403, "Email chưa được xác thực. Vui lòng nhập mã OTP xác thực email trước khi đăng nhập.")
+    profile = auth.ensure_account_profile_rows(db, account)
+    user = _open_session_for_profile(db, request, response, profile, account=account)
+    return {"user": user}
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(body: inputs.EmailOnlyInput, db: DB):
+    email = auth.normalize_email(body.email)
+    account = db.scalar(select(Account).where(Account.email == email))
+    if not account:
+        raise HTTPException(404, "Không tìm thấy tài khoản với email này.")
+    code = auth.generate_otp()
+    account.reset_code_hash = auth.hash_otp(email, code)
+    account.reset_expires = time() + auth.OTP_TTL_SECONDS
+    delivery = auth.send_email_otp(email, code, purpose="reset")
+    return {
+        "ok": True,
+        "email": email,
+        "delivery": delivery["delivery"],
+        "message": "Đã gửi mã đặt lại mật khẩu 6 số tới email của bạn.",
+    }
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(body: inputs.ResetPasswordInput, db: DB):
+    email = auth.normalize_email(body.email)
+    auth.validate_password_strength(body.new_password)
+    account = db.scalar(select(Account).where(Account.email == email))
+    if not account:
+        raise HTTPException(404, "Không tìm thấy tài khoản với email này.")
+    if not auth.verify_otp(email, body.code, account.reset_code_hash, account.reset_expires):
+        raise HTTPException(400, "Mã đặt lại mật khẩu không đúng hoặc đã hết hạn.")
+    account.password_hash = auth.hash_password(body.new_password)
+    account.reset_code_hash = None
+    account.reset_expires = None
+    return {"ok": True, "message": "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới."}
+
+
+@app.post("/api/auth/logout", status_code=204)
+def logout_account(request: Request, response: Response, db: DB):
+    token = request.cookies.get(COOKIE)
+    if token:
+        old = db.get(Workspace, digest(token), with_for_update=True)
+        if old:
+            old.expires = time()
+    response.delete_cookie(COOKIE, path="/api", secure=PRODUCTION, httponly=True, samesite="lax")
+
+
+@app.get("/api/auth/github/start")
+def github_oauth_start(owner: Owner):
+    if not settings.github_client_id or not settings.github_client_secret:
+        raise HTTPException(
+            503,
+            "GitHub OAuth chưa được cấu hình trên máy chủ (thiếu GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET).",
+        )
+    state_token = secrets.token_urlsafe(24)
+    owner.state["github_oauth_state"] = {"token": state_token, "expires": time() + 600}
+    save(owner)
+    params = urlencode({
+        "client_id": settings.github_client_id,
+        "redirect_uri": settings.github_redirect_uri,
+        "scope": "read:user",
+        "state": state_token,
+    })
+    return RedirectResponse(url=f"https://github.com/login/oauth/authorize?{params}", status_code=302)
+
+
+@app.get("/api/auth/github/callback")
+def github_oauth_callback(
+    request: Request,
+    db: DB,
+    code: str | None = None,
+    state: str | None = None,
+    error_param: str | None = None,
+):
+    frontend = settings.frontend_origin.rstrip("/")
+    if error_param or not code or not state:
+        return RedirectResponse(url=f"{frontend}/?github=cancelled", status_code=302)
+
+    token = request.cookies.get(COOKIE, "")
+    if not token:
+        return RedirectResponse(url=f"{frontend}/?github=session_expired", status_code=302)
+    owner = db.get(Workspace, digest(token), with_for_update=True)
+    if not owner or owner.expires <= time():
+        return RedirectResponse(url=f"{frontend}/?github=session_expired", status_code=302)
+
+    saved_state = owner.state.pop("github_oauth_state", None)
+    if (
+        not isinstance(saved_state, dict)
+        or saved_state.get("expires", 0) <= time()
+        or not secrets.compare_digest(str(saved_state.get("token", "")), state)
+    ):
+        save(owner)
+        return RedirectResponse(url=f"{frontend}/?github=invalid_state", status_code=302)
+
+    try:
+        with httpx.Client(timeout=10) as client:
+            tok_res = client.post(
+                "https://github.com/login/oauth/access_token",
+                headers={"Accept": "application/json"},
+                data={
+                    "client_id": settings.github_client_id,
+                    "client_secret": settings.github_client_secret,
+                    "code": code,
+                    "redirect_uri": settings.github_redirect_uri,
+                },
+            )
+            tok_data = tok_res.raise_for_status().json()
+            access_token = tok_data.get("access_token")
+            if not access_token:
+                raise ValueError("Missing access_token")
+            user_res = client.get(
+                "https://api.github.com/user",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Accept": "application/vnd.github+json",
+                },
+            )
+            gh_user = user_res.raise_for_status().json()
+            gh_login = str(gh_user.get("login", "")).strip()
+            gh_url = str(gh_user.get("html_url") or f"https://github.com/{gh_login}")
+            if not gh_login:
+                raise ValueError("Missing GitHub login")
+    except Exception:
+        save(owner)
+        return RedirectResponse(url=f"{frontend}/?github=error", status_code=302)
+
+    agent.ensure_agent_state(owner.state)
+    owner.state["consent_flags"]["read_github"] = True
+    owner.state["user"]["consent"] = True
+    owner.state["github_connected"] = {"username": gh_login, "profile_url": gh_url}
+    # Update or add GitHub link in profile_meta social links
+    links = owner.state["profile_meta"].setdefault("social_links", [])
+    updated_link = False
+    for lk in links:
+        if str(lk.get("label", "")).lower() == "github":
+            lk["url"] = gh_url
+            updated_link = True
+            break
+    if not updated_link:
+        links.insert(0, {"label": "GitHub", "url": gh_url})
+
+    try:
+        repos, repo_cards = fetch_github_profile_repos(gh_login, token=access_token)
+        owner.state["repos"] = repos
+        owner.state["github_repos"] = repo_cards
+        analyze_github(owner.state, repos)
+    except Exception:
+        pass
+
+    save(owner)
+    return RedirectResponse(
+        url=f"{frontend}/?{urlencode({'github': 'connected', 'user': gh_login})}",
+        status_code=302,
+    )
+
+
+@app.post("/api/auth/github/disconnect", status_code=204)
+def github_oauth_disconnect(owner: Owner, db: DB):
+    agent.ensure_agent_state(owner.state)
+    owner.state.pop("github_connected", None)
+    owner.state["repos"] = {}
+    owner.state["github_repos"] = []
+    owner.state["consent_flags"]["read_github"] = False
+    owner.state["user"]["consent"] = bool(owner.state["consent_flags"].get("read_cv"))
+    for sk in owner.state.get("skills", {}).values():
+        if sk.get("source") == "github":
+            sk.update(status="unknown", source=None, level=None, evidence=[])
+    for team in teams.memberships(db, owner):
+        ctx = teams.WorkspaceTeam(db, owner, team.id)
+        ctx.forget_analysis(ctx.actor)
+    save(owner)
 
 
 @app.get("/api/me/profile")
 def me_profile(owner: Owner):
+    return {**agent.build_profile_view(owner.state), "team_invite_id": owner.state.get("team_invite_id")}
+
+
+@app.put("/api/me/profile")
+def update_me_profile(body: inputs.ProfileUpdateInput, owner: Owner, db: DB):
+    agent.ensure_agent_state(owner.state)
+    meta = owner.state["profile_meta"]
+    clean_name = body.name.strip()
+    meta["name"] = clean_name
+    meta["bio"] = body.bio.strip()
+    meta["tribe"] = body.tribe.strip() or "Thành viên Hustly"
+    meta["school"] = body.school.strip()
+    meta["province"] = body.province.strip()
+    meta["dob"] = body.dob.strip()
+    meta["gender"] = body.gender.strip()
+    meta["domains"] = [d.strip() for d in body.domains if d.strip()][:10]
+    meta["skillset"] = [s.strip() for s in body.skillset if s.strip()][:5]
+    meta["needs_onboarding"] = False
+    owner.state["user"]["name"] = clean_name
+    owner.state["user"]["interests"] = meta["domains"] or owner.state["user"].get("interests", [])
+    # Sync self-reported skillset into skills evidence
+    for s in meta["skillset"]:
+        extract(owner.state, s, "self")
+    save(owner)
+    # Persist into PostgreSQL Account & DemoProfile for real registered accounts
+    uid_val = owner.state["user"]["id"]
+    dp = db.get(DemoProfile, uid_val)
+    if dp:
+        dp.name = clean_name
+        if meta["domains"]:
+            dp.interests = meta["domains"]
+    acc = db.get(Account, uid_val)
+    if acc:
+        acc.name = clean_name
+        acc.saved_state = {
+            "profile_meta": meta,
+            "skills": owner.state.get("skills", {}),
+            "studies": owner.state.get("studies", {}),
+            "contributions": owner.state.get("contributions", []),
+        }
+        flag_modified(acc, "saved_state")
     return {**agent.build_profile_view(owner.state), "team_invite_id": owner.state.get("team_invite_id")}
 
 
@@ -279,6 +690,109 @@ def start_agent_run(body: inputs.AgentRunRequest, db: DB, owner: Owner):
     return run
 
 
+@app.post("/api/agent/reset", status_code=204)
+def reset_agent_chat(owner: Owner):
+    agent.ensure_agent_state(owner.state)
+    owner.state["chat_history"] = []
+    owner.state.pop("_turn_context", None)
+    save(owner)
+
+
+def auth_cookie(request: Request) -> str:
+    token = request.cookies.get(COOKIE, "")
+    if not token:
+        raise HTTPException(401, "Cần đăng nhập.")
+    with Session(engine, expire_on_commit=False) as check_db:
+        check_owner = check_db.get(Workspace, digest(token))
+        if not check_owner or check_owner.expires <= time():
+            raise HTTPException(401, "Phiên không hợp lệ.")
+    return token
+
+
+@app.post("/api/agent/runs/stream")
+async def start_agent_run_stream(
+    body: inputs.AgentRunRequest,
+    request: Request,
+    token: Annotated[str, Depends(auth_cookie)],
+):
+    """Real-time SSE stream that pushes live AI thinking & tool steps and cancels cleanly on disconnect."""
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+    cancel_event = threading.Event()
+
+    def push(payload: dict[str, Any]) -> None:
+        if not cancel_event.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, ("step", payload))
+
+    def push_delta(chunk: str) -> None:
+        if not cancel_event.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, ("delta", {"text": chunk}))
+
+    def worker() -> None:
+        try:
+            with Session(engine, expire_on_commit=False) as db, db.begin():
+                owner = db.get(Workspace, digest(token), with_for_update=True)
+                if not owner or owner.expires <= time():
+                    raise HTTPException(401, "Phiên không hợp lệ.")
+                team = teams.for_agent(db, owner, body.message)
+                run = agent.run_agent(
+                    body.message,
+                    owner.state,
+                    catalog(db),
+                    team=team,
+                    on_progress=push,
+                    on_delta=push_delta,
+                    cancel_event=cancel_event,
+                )
+                if not cancel_event.is_set():
+                    save(owner)
+            if not cancel_event.is_set():
+                loop.call_soon_threadsafe(queue.put_nowait, ("result", run))
+        except HTTPException as exc:
+            if not cancel_event.is_set():
+                loop.call_soon_threadsafe(
+                    queue.put_nowait, ("error", {"message": str(exc.detail)})
+                )
+        except Exception:
+            if not cancel_event.is_set():
+                loop.call_soon_threadsafe(
+                    queue.put_nowait,
+                    ("error", {"message": "Không thể hoàn tất yêu cầu lúc này. Vui lòng thử lại."}),
+                )
+
+    asyncio.create_task(asyncio.to_thread(worker))
+
+    async def event_gen():
+        last_step_ts = 0.0
+        try:
+            while True:
+                if await request.is_disconnected():
+                    cancel_event.set()
+                    break
+                try:
+                    event_name, payload = await asyncio.wait_for(queue.get(), timeout=0.4)
+                except asyncio.TimeoutError:
+                    continue
+                if event_name == "step":
+                    if payload.get("stage") == "tool_done":
+                        continue
+                    gap = time() - last_step_ts
+                    if last_step_ts > 0 and gap < 0.42:
+                        await asyncio.sleep(0.42 - gap)
+                    last_step_ts = time()
+                yield f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                if event_name in ("result", "error"):
+                    break
+        finally:
+            cancel_event.set()
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.get("/api/agent/runs/{run_id}")
 def get_agent_run(run_id: str, owner: Owner, db: DB):
     if run_id.startswith("tr-"):
@@ -375,45 +889,96 @@ def leave_team(match_id: str, owner: Owner):
 
 
 @app.get("/api/me/notifications")
-def list_notifications(owner: Owner):
+def list_notifications(db: DB, owner: Owner):
     agent.ensure_agent_state(owner.state)
+    if not owner.state.get("sent_notification_keys"):
+        agent.scan_competition_notifications(owner.state, catalog(db))
+        save(owner)
     now = time()
     ready = [n for n in owner.state["notifications"] if n.get("ready_at", 0) <= now]
     matches = [m for m in owner.state["team_matches"] if m.get("ready_at", 0) <= now]
-    return {"notifications": ready, "team_matches": matches}
+    prefs = owner.state["notification_prefs"]
+    comp_notifs = [n for n in ready if n.get("type") in ("competition_match", "deadline_reminder")][:4]
+    freq_labels = {"weekly_1": "Gộp 1 lần / tuần", "weekly_2": "Gộp 2 lần / tuần", "off": "Đang tắt"}
+    return {
+        "notifications": ready,
+        "team_matches": matches,
+        "prefs": prefs,
+        "email_preview": {
+            "subject": f"[HustlySpace] {len(comp_notifs)} cuộc thi & lịch nhắc đáng chú ý cho {owner.state['profile_meta']['name']}",
+            "frequency_label": freq_labels.get(prefs.get("frequency", "weekly_2"), "Gộp 2 lần / tuần"),
+            "items": [{"title": n["title"], "body": n["body"]} for n in comp_notifs],
+        },
+    }
+
+
+@app.put("/api/me/notifications/prefs")
+def update_notification_prefs(body: inputs.NotificationPrefs, owner: Owner):
+    agent.ensure_agent_state(owner.state)
+    owner.state["notification_prefs"] = {
+        "frequency": body.frequency,
+        "enabled": body.enabled and body.frequency != "off",
+    }
+    save(owner)
+    return owner.state["notification_prefs"]
+
+
+@app.post("/api/me/notifications/scan")
+def scan_notifications(db: DB, owner: Owner):
+    res = agent.scan_competition_notifications(owner.state, catalog(db))
+    save(owner)
+    return res
 
 
 @app.get("/api/me/notifications/stream")
 async def stream_notifications(request: Request, db: DB, owner: Owner):
-    """Realtime SSE push stream for team-match notifications."""
+    """Realtime SSE push stream for team-match & teammate notifications."""
     token_digest = owner.digest
+    user_id = owner.state["user"]["id"]
 
     async def event_gen():
-        yield "event: connected\ndata: {\"ok\": true}\n\n"
-        for _ in range(120):
-            if await request.is_disconnected():
-                break
-            with Session(engine) as sdb:
-                row = sdb.get(Workspace, token_digest)
-                if not row or row.expires <= time():
+        sub = broker.subscribe_user(user_id)
+        _, q = sub
+        try:
+            yield "event: connected\ndata: {\"ok\": true}\n\n"
+            tick = 0
+            while True:
+                if await request.is_disconnected():
                     break
-                agent.ensure_agent_state(row.state)
-                now = time()
-                changed = False
-                for notif in row.state["notifications"]:
-                    if not notif.get("delivered") and notif.get("ready_at", 0) <= now:
-                        notif["delivered"] = True
-                        changed = True
-                        match = next(
-                            (m for m in row.state["team_matches"] if m["id"] == notif.get("match_id")),
-                            None,
-                        )
-                        payload = {"notification": notif, "team_match": match}
-                        yield f"event: team_match\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
-                if changed:
-                    flag_modified(row, "state")
-                    sdb.commit()
-            await asyncio.sleep(1.0)
+                tick += 1
+                # 1) Check instant pub/sub events
+                while not q.empty():
+                    ev_name, ev_data = q.get_nowait()
+                    yield f"event: {ev_name}\ndata: {json.dumps(ev_data, ensure_ascii=False)}\n\n"
+                # 2) Also flush any DB-queued notifications
+                with Session(engine) as sdb:
+                    row = sdb.get(Workspace, token_digest)
+                    if not row or row.expires <= time():
+                        break
+                    agent.ensure_agent_state(row.state)
+                    now = time()
+                    changed = False
+                    for notif in row.state["notifications"]:
+                        if not notif.get("delivered") and notif.get("ready_at", 0) <= now:
+                            notif["delivered"] = True
+                            changed = True
+                            match = next(
+                                (m for m in row.state["team_matches"] if m["id"] == notif.get("match_id")),
+                                None,
+                            )
+                            payload = {"notification": notif, "team_match": match}
+                            yield f"event: team_match\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                    if changed:
+                        flag_modified(row, "state")
+                        sdb.commit()
+                try:
+                    ev_name, ev_data = await asyncio.wait_for(q.get(), timeout=1.0)
+                    yield f"event: {ev_name}\ndata: {json.dumps(ev_data, ensure_ascii=False)}\n\n"
+                except asyncio.TimeoutError:
+                    if tick % 15 == 0:
+                        yield ": keepalive\n\n"
+        finally:
+            broker.unsubscribe_user(user_id, sub)
 
     return StreamingResponse(
         event_gen(),
@@ -427,7 +992,9 @@ def decide_agent_approval(approval_id: str, body: inputs.AgentApprovalDecision, 
     if approval_id.startswith("ta-"):
         teams.enabled()
         ctx = teams.WorkspaceTeam(db, owner, approval_id.split("-")[1])
-        return team_tools.decide(ctx, approval_id, body.decision, body.edited)
+        res = team_tools.decide(ctx, approval_id, body.decision, body.edited)
+        _push_team_event(ctx, "approval_decided", notify_others=f"Một đề xuất trong nhóm {ctx.team.name} vừa được xử lý ({'Đã duyệt' if body.decision == 'approve' else 'Đã từ chối'}).")
+        return res
     run = agent.apply_approval(approval_id, body.decision, body.edited, owner.state)
     save(owner)
     return run
@@ -446,6 +1013,52 @@ def erase(response: Response, db: DB, owner: Owner):
     teams.erase_memberships(db, owner)
     db.delete(owner)
     response.delete_cookie(COOKIE, path="/api", secure=PRODUCTION, httponly=True, samesite="lax")
+
+
+@app.get("/api/teams/queue/status")
+def team_queue_status(owner: Owner):
+    teams.enabled()
+    return matchmaking.hub.status(owner.state["user"]["id"])
+
+
+@app.post("/api/teams/queue/join")
+def team_queue_join(body: inputs.CreateTeam, db: DB, owner: Owner):
+    teams.enabled()
+    contest = require_competition(db, body.contest_id)
+    # Prevent joining queue if user already belongs to a team for this contest
+    if any(t.contest_id == contest.id for t in teams.memberships(db, owner)):
+        raise HTTPException(409, "Bạn đã có nhóm cho cuộc thi này rồi.")
+    agent.ensure_agent_state(owner.state)
+    return matchmaking.hub.join(
+        user_id=owner.state["user"]["id"],
+        name=owner.state["profile_meta"].get("name") or owner.state["user"]["name"],
+        session_digest=owner.digest,
+        contest_id=contest.id,
+        contest_title=contest.title,
+        skills=matchmaking.extract_skill_labels(owner.state),
+    )
+
+
+@app.post("/api/teams/queue/cancel")
+def team_queue_cancel(owner: Owner):
+    teams.enabled()
+    return matchmaking.hub.cancel(owner.state["user"]["id"])
+
+
+@app.post("/api/teams/queue/{match_id}/respond")
+def team_queue_respond(match_id: str, body: inputs.QueueRespondInput, db: DB, owner: Owner):
+    teams.enabled()
+    res = matchmaking.hub.respond(db, owner, match_id, body.accept)
+    if res.get("status") == "confirmed" and res.get("team_id"):
+        res["team"] = teams.WorkspaceTeam(db, owner, res["team_id"], lock=False).view()
+    return res
+
+
+@app.get("/api/teams")
+def list_my_teams(db: DB, owner: Owner):
+    teams.enabled()
+    my_teams = teams.memberships(db, owner)
+    return {"items": [teams.WorkspaceTeam(db, owner, t.id, lock=False).view() for t in my_teams]}
 
 
 @app.post("/api/teams")
@@ -467,20 +1080,86 @@ def team_context(team_id: str, db: DB, owner: Owner):
 TeamContext = Annotated[teams.WorkspaceTeam, Depends(team_context)]
 
 
+def _push_team_event(ctx: teams.WorkspaceTeam, reason: str, *, notify_others: str | None = None):
+    broker.publish_team(ctx.team.id, "team_update", {"team_id": ctx.team.id, "reason": reason, "ts": time()})
+    if notify_others:
+        for uid_other, member in ctx.members.items():
+            if uid_other == ctx.actor or not member.session_digest:
+                continue
+            target_ws = ctx.db.get(Workspace, member.session_digest)
+            if target_ws and target_ws.expires > time():
+                agent.ensure_agent_state(target_ws.state)
+                notif = {
+                    "id": f"notif-{uid()[:8]}",
+                    "type": "team_update",
+                    "team_id": ctx.team.id,
+                    "title": f"Cập nhật nhóm {ctx.team.name}",
+                    "body": notify_others,
+                    "message": notify_others,
+                    "competition_id": ctx.team.contest_id,
+                    "created_at": time(),
+                    "ready_at": time(),
+                    "delivered": True,
+                    "read": False,
+                }
+                target_ws.state["notifications"].insert(0, notif)
+                flag_modified(target_ws, "state")
+                broker.publish_user(uid_other, "team_match", {"notification": notif, "team_match": None})
+
+
 @app.post("/api/teams/{team_id}/members")
 def invite_member(body: inputs.InviteMember, ctx: TeamContext):
     ctx.invite(PROFILE_ALIAS.get(body.user_id, body.user_id))
+    _push_team_event(ctx, "member_invited", notify_others=f"Bạn vừa được mời vào nhóm {ctx.team.name}. Mở tab Teammate để tham gia ngay!")
     return ctx.view()
 
 
 @app.put("/api/teams/{team_id}/members/me/consent", status_code=204)
 def team_consent(body: inputs.TeamConsent, ctx: TeamContext):
     ctx.consent(body.cv_consent)
+    _push_team_event(ctx, "consent_changed")
+
+
+@app.post("/api/teams/{team_id}/members/me/cv", status_code=204)
+def team_upload_own_cv(file: UploadFile, ctx: TeamContext):
+    ctx.upload_own(file)
+    _push_team_event(ctx, "cv_uploaded", notify_others=f"Một thành viên trong {ctx.team.name} vừa tải lên CV cá nhân.")
 
 
 @app.post("/api/teams/{team_id}/members/{user_id}/cv", status_code=204)
 def team_upload_cv(user_id: str, file: UploadFile, ctx: TeamContext):
     ctx.upload(PROFILE_ALIAS.get(user_id, user_id), file)
+    _push_team_event(ctx, "cv_uploaded")
+
+
+@app.get("/api/teams/{team_id}/stream")
+async def team_realtime_stream(team_id: str, request: Request, db: DB, owner: Owner):
+    """Realtime SSE stream so all members in the same team see chat/sheet/approval updates live."""
+    teams.enabled()
+    # Verify membership before opening stream
+    teams.WorkspaceTeam(db, owner, team_id, lock=False)
+
+    async def event_gen():
+        sub = broker.subscribe_team(team_id)
+        _, q = sub
+        try:
+            yield "event: connected\ndata: {\"ok\": true}\n\n"
+            for _ in range(240):
+                if await request.is_disconnected():
+                    break
+                try:
+                    ev_name, ev_data = await asyncio.wait_for(q.get(), timeout=1.5)
+                    yield f"event: {ev_name}\ndata: {json.dumps(ev_data, ensure_ascii=False)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            broker.unsubscribe_team(team_id, sub)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/teams/{team_id}/messages")
@@ -492,9 +1171,573 @@ def team_message(body: inputs.TeamMessage, ctx: TeamContext):
                            ctx.owner.state, [], team=ctx)
 
 
+@app.post("/api/teams/{team_id}/topic")
+def team_set_topic(body: inputs.TeamTopic, ctx: TeamContext):
+    topic = ctx.set_topic(body.title, body.summary, source="manual")
+    draft = ctx.state.pop("topic_draft", None)
+    if isinstance(draft, dict) and draft.get("suggested_tech") and not ctx.state.get("suggested_tech"):
+        ctx.state["suggested_tech"] = draft["suggested_tech"]
+    ctx.changed()
+    _push_team_event(ctx, "topic_updated")
+    return ctx.view()
+
+
+@app.post("/api/teams/{team_id}/plan")
+def team_generate_plan(ctx: TeamContext, db: DB):
+    """Step 1: Ensure Topic + Tech Stack is synthesized & reviewed first. Step 2: Propose task plan."""
+    ctx.require_leader()
+    topic = ctx.state.get("topic")
+    topic_locked = isinstance(topic, dict) and topic.get("source") in ("manual", "upload")
+    if not topic_locked:
+        # Step 1: Always present Topic + Suggested Tech Stack for team review BEFORE generating tasks!
+        broker.publish_team(
+            ctx.team.id,
+            "team_status",
+            {"team_id": ctx.team.id, "message": "AI đang tổng hợp đề tài & gợi ý công nghệ (Tech Stack) từ cuộc thảo luận..."},
+        )
+        try:
+            briefs = ctx.state.get("member_briefs") or {
+                u: team_tools.member_profile_summary(ctx, u, m) for u, m in ctx.members.items()
+            }
+            draft_topic = team_chat.summarize_discussion(
+                ctx.state.get("chat_log", []),
+                briefs,
+                ctx.contest.title,
+                current_draft=ctx.state.get("topic_draft"),
+            )
+            ctx.state["topic_draft"] = draft_topic
+            if draft_topic.get("suggested_tech"):
+                ctx.state["suggested_tech"] = draft_topic["suggested_tech"]
+            ctx.changed()
+            _push_team_event(ctx, "topic_draft_ready")
+            return ctx.view()
+        finally:
+            broker.publish_team(ctx.team.id, "team_status", {"team_id": ctx.team.id, "message": None})
+
+    # Step 2: Topic is locked -> ensure Tech Stack is populated, then draft & propose tasks
+    broker.publish_team(
+        ctx.team.id,
+        "team_status",
+        {"team_id": ctx.team.id, "message": "AI đang đọc hồ sơ từng thành viên & lập bảng phân công công việc..."},
+    )
+    try:
+        if not ctx.state.get("suggested_tech"):
+            briefs = ctx.state.get("member_briefs") or {
+                u: team_tools.member_profile_summary(ctx, u, m) for u, m in ctx.members.items()
+            }
+            draft_topic = team_chat.summarize_discussion(
+                ctx.state.get("chat_log", []),
+                briefs,
+                ctx.contest.title,
+                current_draft={"title": topic.get("title", ""), "summary": topic.get("summary", "")},
+            )
+            if draft_topic.get("suggested_tech"):
+                ctx.state["suggested_tech"] = draft_topic["suggested_tech"]
+                ctx.changed()
+        run_id = f"tr-{ctx.team.id}-{uid()}"
+        plan = team_tools.draft(ctx)
+        team_tools.save_plan(ctx, run_id, plan["plan_id"])
+        ctx.state.pop("topic_draft", None)
+        tech_list = ", ".join(ctx.state.get("suggested_tech") or [])
+        ctx.append_chat({
+            "id": uid(),
+            "sender_id": "ai",
+            "sender_name": "Hustly AI Agent",
+            "role": "assistant",
+            "text": (
+                f"**Đề tài đã chốt:** {topic.get('title', '')}\n"
+                + (f"**Tech Stack gợi ý:** {tech_list}\n" if tech_list else "")
+                + f"Mình đã phân tích hồ sơ của {len(ctx.members)} thành viên và lập **{len(plan['tasks'])} đầu việc** bên dưới. "
+                + "Trưởng nhóm xem lại, chỉnh sửa nếu cần rồi bấm **Duyệt & thực thi** nhé!"
+            ),
+            "category": "plan",
+            "stage": "plan",
+        })
+        ctx.changed()
+        _push_team_event(ctx, "plan_proposed")
+        return ctx.view()
+    finally:
+        broker.publish_team(ctx.team.id, "team_status", {"team_id": ctx.team.id, "message": None})
+
+
+@app.post("/api/teams/{team_id}/summarize")
+def team_summarize_discussion(body: inputs.TeamSummarizeInput, ctx: TeamContext):
+    """Synthesize or revise the team's discussion into a reviewable topic + tech stack draft."""
+    broker.publish_team(
+        ctx.team.id,
+        "team_status",
+        {"team_id": ctx.team.id, "message": "AI đang tổng hợp đề tài & gợi ý công nghệ (Tech Stack) từ cuộc thảo luận..."},
+    )
+    try:
+        briefs = ctx.state.get("member_briefs") or {
+            u: team_tools.member_profile_summary(ctx, u, m) for u, m in ctx.members.items()
+        }
+        draft = team_chat.summarize_discussion(
+            ctx.state.get("chat_log", []),
+            briefs,
+            ctx.contest.title,
+            current_draft=ctx.state.get("topic_draft"),
+            feedback=body.feedback.strip() or None,
+        )
+        ctx.state["topic_draft"] = draft
+        if draft.get("suggested_tech"):
+            ctx.state["suggested_tech"] = draft["suggested_tech"]
+        ctx.changed()
+        _push_team_event(ctx, "topic_draft_ready")
+        return ctx.view()
+    finally:
+        broker.publish_team(ctx.team.id, "team_status", {"team_id": ctx.team.id, "message": None})
+
+
+@app.post("/api/teams/{team_id}/topic/file")
+def team_upload_topic_file(file: UploadFile, ctx: TeamContext):
+    raw_text = read_cv(file).strip()
+    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    title = (lines[0] if lines else (file.filename or "Đề tài tải lên"))[:200]
+    summary = "\n".join(lines[1:])[:1500] if len(lines) > 1 else raw_text[:1500]
+    topic = ctx.set_topic(title, summary, source="upload", filename=file.filename or "de-tai.txt")
+    ctx.append_chat({
+        "id": uid(),
+        "sender_id": "ai",
+        "sender_name": "Hustly AI Agent",
+        "role": "assistant",
+        "text": f"Đã đọc tệp đề tài **{topic['filename']}** và ghi nhận đề tài: **{topic['title']}**.\n"
+                f"Nhóm đã sẵn sàng để mình phân tích CV thành viên và lập kế hoạch phân công!",
+        "category": "topic",
+        "stage": "upload",
+    })
+    return ctx.view()
+
+
+@app.post("/api/teams/{team_id}/chat")
+def team_group_chat(body: inputs.TeamMessage, ctx: TeamContext, db: DB):
+    """Three-layer Group Chat pipeline: Regex -> LLM-as-a-Judge -> Tool Calling (HITL)."""
+    regex_res = team_chat.regex_classify(body.text)
+    verdict = team_chat.judge_message(
+        body.text,
+        regex_res,
+        existing_topic=ctx.state.get("topic"),
+        tasks=ctx.backlog(),
+    )
+    sender_profile = db.get(DemoProfile, ctx.actor)
+    sender_name = sender_profile.name if sender_profile else ctx.actor
+    ctx.append_chat({
+        "id": uid(),
+        "sender_id": ctx.actor,
+        "sender_name": sender_name,
+        "role": "user",
+        "text": body.text,
+        "category": verdict["category"],
+        "stage": verdict["stage"],
+        "reason": verdict["reason"],
+    })
+
+    run = None
+    cat = verdict["category"]
+
+    if cat == "noise":
+        return {"team": ctx.view(), "filter": verdict, "run": None}
+
+    if cat == "topic":
+        extracted = verdict.get("extracted_topic") or body.text[:180]
+        ctx.set_topic(extracted, body.text, source="chat_extracted")
+        ctx.append_chat({
+            "id": uid(),
+            "sender_id": "ai",
+            "sender_name": "Hustly AI Agent",
+            "role": "assistant",
+            "text": f"Mình vừa lọc được nội dung đề tài từ cuộc thảo luận của nhóm: **{extracted}**.\n"
+                    f"Khi thành viên đã bật quyền đọc CV, trưởng nhóm bấm **Phân tích & Chia việc** để mình lập backlog theo đề tài này nhé!",
+            "category": "topic",
+            "stage": verdict["stage"],
+        })
+        return {"team": ctx.view(), "filter": verdict, "run": None}
+
+    if cat == "progress":
+        if ctx.team.status in ("submitted", "finalized"):
+            ctx.append_chat({
+                "id": uid(),
+                "sender_id": "ai",
+                "sender_name": "Hustly AI Agent",
+                "role": "assistant",
+                "text": "Nhóm đã nộp bài dự thi rồi nên bảng công việc đã được khóa — không thể tích hoàn thành thêm đầu việc nữa. Bạn hãy chuyển sang tab **Nộp & Điểm** để tính điểm đóng góp hoặc xuất phiếu minh chứng nhé!",
+                "category": "progress",
+                "stage": verdict["stage"],
+            })
+            return {"team": ctx.view(), "filter": verdict, "run": None}
+        if ctx.team.status != "working":
+            ctx.append_chat({
+                "id": uid(),
+                "sender_id": "ai",
+                "sender_name": "Hustly AI Agent",
+                "role": "assistant",
+                "text": "Nhóm hiện chưa có kế hoạch phân công được duyệt nên chưa thể tích hoàn thành việc. Trưởng nhóm hãy duyệt bảng công việc trước nhé!",
+                "category": "progress",
+                "stage": verdict["stage"],
+            })
+            return {"team": ctx.view(), "filter": verdict, "run": None}
+        ctx.progress = body.text
+        run = agent.run_agent(
+            "Đối chiếu cập nhật vừa gửi trong ô tiến độ với việc được giao cho tôi.",
+            ctx.owner.state,
+            [],
+            team=ctx,
+        )
+        summary_text = next(
+            (c["text"] for c in run.get("cards", []) if c.get("type") == "text"),
+            "Mình đã đối chiếu tiến độ công việc của bạn và tạo thẻ chờ xác nhận (Human-in-the-loop).",
+        )
+        ctx.append_chat({
+            "id": uid(),
+            "sender_id": "ai",
+            "sender_name": "Hustly AI Agent",
+            "role": "assistant",
+            "text": summary_text,
+            "category": "progress",
+            "stage": verdict["stage"],
+            "run_id": run.get("id"),
+        })
+        return {"team": ctx.view(), "filter": verdict, "run": run}
+
+    # cat == "plan" -> route to real LLM tool calling for the team
+    run = agent.run_agent(body.text, ctx.owner.state, catalog(db), team=ctx)
+    summary_text = next(
+        (c["text"] for c in run.get("cards", []) if c.get("type") == "text"),
+        "Mình đã xử lý yêu cầu nhóm của bạn. Hãy xem kết quả phân tích hoặc thẻ chờ duyệt ngay bên dưới.",
+    )
+    ctx.append_chat({
+        "id": uid(),
+        "sender_id": "ai",
+        "sender_name": "Hustly AI Agent",
+        "role": "assistant",
+        "text": summary_text,
+        "category": "plan",
+        "stage": verdict["stage"],
+        "run_id": run.get("id"),
+    })
+    return {"team": ctx.view(), "filter": verdict, "run": run}
+
+
+@app.post("/api/teams/{team_id}/chat/stream")
+async def team_group_chat_stream(
+    team_id: str,
+    body: inputs.TeamMessage,
+    request: Request,
+    token: Annotated[str, Depends(auth_cookie)],
+):
+    """Real-time SSE stream for Teammate group chat: Regex -> LLM-as-a-Judge -> Tool Calling."""
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+    cancel_event = threading.Event()
+
+    def push(payload: dict[str, Any]) -> None:
+        if not cancel_event.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, ("step", payload))
+
+    def worker() -> None:
+        try:
+            # Phase 1 (~5ms): Save & COMMIT the member's message immediately and push over WebSocket
+            # so all teammates see the message in real time BEFORE background AI runs!
+            msg_id = uid()
+            with Session(engine, expire_on_commit=False) as db, db.begin():
+                teams.enabled()
+                owner = db.get(Workspace, digest(token), with_for_update=True)
+                if not owner or owner.expires <= time():
+                    raise HTTPException(401, "Phiên không hợp lệ.")
+                ctx = teams.WorkspaceTeam(db, owner, team_id)
+                sender_profile = db.get(DemoProfile, ctx.actor)
+                sender_name = sender_profile.name if sender_profile else ctx.actor
+                existing_topic = ctx.state.get("topic")
+                current_backlog = ctx.backlog()
+                ctx.append_chat({
+                    "id": msg_id,
+                    "sender_id": ctx.actor,
+                    "sender_name": sender_name,
+                    "role": "user",
+                    "text": body.text,
+                    "category": "noise",
+                    "stage": "instant",
+                    "reason": "",
+                })
+            # Broadcast AFTER PostgreSQL COMMIT so teammates read the committed message immediately!
+            broker.publish_team(team_id, "team_update", {"team_id": team_id, "reason": "user_message"})
+
+            # Phase 2: Background AI analysis (Regex -> Judge -> Topic/Progress/Plan)
+            push({"stage": "regex", "message": "AI chạy ngầm đang lọc tin nhắn..."})
+            regex_res = team_chat.regex_classify(body.text)
+
+            if regex_res["category"] != "noise" or regex_res["confidence"] != "high":
+                push({"stage": "judge", "message": "AI chạy ngầm đang tách tin tán gẫu & ý chính..."})
+            verdict = team_chat.judge_message(
+                body.text,
+                regex_res,
+                existing_topic=existing_topic,
+                tasks=current_backlog,
+            )
+
+            with Session(engine, expire_on_commit=False) as db, db.begin():
+                owner = db.get(Workspace, digest(token), with_for_update=True)
+                if not owner or owner.expires <= time():
+                    raise HTTPException(401, "Phiên không hợp lệ.")
+                ctx = teams.WorkspaceTeam(db, owner, team_id)
+                # Update the saved message's classification metadata
+                for entry in ctx.state.get("chat_log", []):
+                    if entry.get("id") == msg_id:
+                        entry["category"] = verdict["category"]
+                        entry["stage"] = verdict["stage"]
+                        entry["reason"] = verdict["reason"]
+                        ctx.changed()
+                        break
+
+                run = None
+                cat = verdict["category"]
+
+                if cat == "topic" and ctx.team.status == "forming":
+                    push({"stage": "topic", "message": "AI chạy ngầm đang tổng hợp đề tài & gợi ý công nghệ..."})
+                    extracted = verdict.get("extracted_topic") or body.text[:180]
+                    ctx.set_topic(extracted, body.text, source="chat_extracted")
+                    if verdict.get("suggested_tech"):
+                        ctx.state["suggested_tech"] = verdict["suggested_tech"]
+                        ctx.changed()
+                elif cat == "progress":
+                    if ctx.team.status in ("submitted", "finalized"):
+                        ctx.append_chat({
+                            "id": uid(),
+                            "sender_id": "ai",
+                            "sender_name": "Hustly AI Agent",
+                            "role": "assistant",
+                            "text": "Nhóm đã nộp bài dự thi rồi nên bảng công việc đã được khóa — không thể tích hoàn thành thêm đầu việc nữa. Bạn hãy chuyển sang tab **Nộp & Điểm** để tính điểm đóng góp hoặc xuất phiếu minh chứng nhé!",
+                            "category": "progress",
+                            "stage": verdict["stage"],
+                        })
+                    elif ctx.team.status != "working":
+                        ctx.append_chat({
+                            "id": uid(),
+                            "sender_id": "ai",
+                            "sender_name": "Hustly AI Agent",
+                            "role": "assistant",
+                            "text": "Nhóm hiện chưa có kế hoạch phân công được duyệt nên chưa thể tích hoàn thành việc. Trưởng nhóm hãy duyệt bảng công việc trước nhé!",
+                            "category": "progress",
+                            "stage": verdict["stage"],
+                        })
+                    else:
+                        ctx.progress = body.text
+                        explicit_ids = team_tools.extract_task_ids(body.text)
+                        if explicit_ids:
+                            push({"stage": "progress", "message": f"AI đang đối chiếu mã đầu việc {explicit_ids[0]} và tích trên bảng công việc..."})
+                            run_id = f"tr-{ctx.team.id}-{uid()}"
+                            cards: list[dict[str, Any]] = []
+                            _, step_summary, status = team_tools.report(ctx, run_id, cards)
+                            run = {
+                                "id": run_id,
+                                "status": status,
+                                "steps": [{"tool": "report_task_done", "status": "ok", "summary": step_summary}],
+                                "cards": cards,
+                            }
+                            ctx.remember(run)
+                        else:
+                            run = agent.run_agent(
+                                "Đối chiếu cập nhật vừa gửi trong ô tiến độ với việc được giao cho tôi.",
+                                ctx.owner.state,
+                                [],
+                                team=ctx,
+                                on_progress=push,
+                                cancel_event=cancel_event,
+                            )
+                        summary_text = next(
+                            (c["text"] for c in run.get("cards", []) if c.get("type") == "text"),
+                            "Mình đã tích tạm đầu việc trên bảng công việc và gửi cho đồng đội xác nhận.",
+                        )
+                        ctx.append_chat({
+                            "id": uid(),
+                            "sender_id": "ai",
+                            "sender_name": "Hustly AI Agent",
+                            "role": "assistant",
+                            "text": summary_text,
+                            "category": "progress",
+                            "stage": verdict["stage"],
+                            "run_id": run.get("id"),
+                        })
+                elif cat == "plan":
+                    run = agent.run_agent(
+                        body.text,
+                        ctx.owner.state,
+                        catalog(db),
+                        team=ctx,
+                        on_progress=push,
+                        cancel_event=cancel_event,
+                    )
+                    summary_text = next(
+                        (c["text"] for c in run.get("cards", []) if c.get("type") == "text"),
+                        "Mình đã xử lý yêu cầu nhóm của bạn. Hãy xem kết quả phân tích hoặc thẻ chờ duyệt ngay bên dưới.",
+                    )
+                    ctx.append_chat({
+                        "id": uid(),
+                        "sender_id": "ai",
+                        "sender_name": "Hustly AI Agent",
+                        "role": "assistant",
+                        "text": summary_text,
+                        "category": "plan",
+                        "stage": verdict["stage"],
+                        "run_id": run.get("id"),
+                    })
+
+                result_payload = {"team": ctx.view(), "filter": verdict, "run": run}
+            # Broadcast AFTER Phase 2 COMMIT so all teammates get updated topic/tech/plan immediately!
+            broker.publish_team(team_id, "team_update", {"team_id": team_id, "reason": "ai_analyzed"})
+            loop.call_soon_threadsafe(queue.put_nowait, ("result", result_payload))
+        except HTTPException as exc:
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", {"message": str(exc.detail)}))
+        except Exception:
+            loop.call_soon_threadsafe(
+                queue.put_nowait,
+                ("error", {"message": "Không thể xử lý tin nhắn nhóm lúc này. Vui lòng thử lại."}),
+            )
+
+    asyncio.create_task(asyncio.to_thread(worker))
+
+    async def event_gen():
+        last_step_ts = 0.0
+        try:
+            while True:
+                if await request.is_disconnected():
+                    cancel_event.set()
+                    break
+                try:
+                    event_name, payload = await asyncio.wait_for(queue.get(), timeout=0.4)
+                except asyncio.TimeoutError:
+                    continue
+                if event_name == "step":
+                    if payload.get("stage") == "tool_done":
+                        continue
+                    gap = time() - last_step_ts
+                    if last_step_ts > 0 and gap < 0.42:
+                        await asyncio.sleep(0.42 - gap)
+                    last_step_ts = time()
+                yield f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                if event_name in ("result", "error"):
+                    break
+        finally:
+            cancel_event.set()
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.post("/api/teams/{team_id}/submit")
 def team_submit(body: inputs.TeamSubmission, ctx: TeamContext):
-    return contributions.submit(ctx, str(body.submission_link))
+    view = contributions.submit(ctx, str(body.submission_link))
+    _push_team_event(ctx, "team_submitted", notify_others=f"Nhóm {ctx.team.name} vừa nộp bài! Hãy kiểm tra và xác nhận điểm đóng góp của bạn.")
+    return view
+
+
+@app.websocket("/api/ws")
+async def realtime_websocket(websocket: WebSocket):
+    """Bidirectional WebSocket (TCP) for instant matchmaking, team chat sync & notifications."""
+    token = websocket.cookies.get(COOKIE, "")
+    if not token:
+        await websocket.close(code=4401)
+        return
+    token_digest = digest(token)
+    with Session(engine) as db:
+        owner = db.get(Workspace, token_digest)
+        if not owner or owner.expires <= time():
+            await websocket.close(code=4401)
+            return
+        user_id = owner.state["user"]["id"]
+        initial_teams = [t.id for t in teams.memberships(db, owner)] if settings.team_feature_enabled else []
+
+    await websocket.accept()
+    user_sub = broker.subscribe_user(user_id)
+    team_subs: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = {}
+    for tid in initial_teams:
+        team_subs[tid] = broker.subscribe_team(tid)
+
+    app_logger.info("WebSocket connected user=%s teams=%d", user_id, len(team_subs))
+    await websocket.send_json({"event": "connected", "data": {"ok": True, "user_id": user_id}})
+
+    async def reader():
+        try:
+            while True:
+                msg = await websocket.receive_json()
+                action = msg.get("action")
+                if action == "ping":
+                    await websocket.send_json({"event": "pong", "data": {"ts": time()}})
+                elif action == "subscribe_team":
+                    tid = str(msg.get("team_id") or "").strip()
+                    if tid and tid not in team_subs:
+                        with Session(engine) as db:
+                            owner = db.get(Workspace, token_digest)
+                            if owner and owner.expires > time():
+                                try:
+                                    teams.WorkspaceTeam(db, owner, tid, lock=False)
+                                    team_subs[tid] = broker.subscribe_team(tid)
+                                except HTTPException:
+                                    pass
+        except (WebSocketDisconnect, Exception):
+            pass
+
+    async def writer():
+        _, user_q = user_sub
+        while True:
+            # Drain user events immediately
+            while not user_q.empty():
+                ev_name, ev_data = user_q.get_nowait()
+                await websocket.send_json({"event": ev_name, "data": ev_data})
+            # Drain subscribed team events immediately
+            for _, tq in list(team_subs.values()):
+                while not tq.empty():
+                    ev_name, ev_data = tq.get_nowait()
+                    await websocket.send_json({"event": ev_name, "data": ev_data})
+            try:
+                ev_name, ev_data = await asyncio.wait_for(user_q.get(), timeout=0.25)
+                await websocket.send_json({"event": ev_name, "data": ev_data})
+            except asyncio.TimeoutError:
+                pass
+
+    read_task = asyncio.create_task(reader())
+    write_task = asyncio.create_task(writer())
+    try:
+        done, pending = await asyncio.wait(
+            {read_task, write_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        for task in done:
+            try:
+                task.result()
+            except Exception:
+                pass
+    finally:
+        broker.unsubscribe_user(user_id, user_sub)
+        for tid, sub in team_subs.items():
+            broker.unsubscribe_team(tid, sub)
+        app_logger.info("WebSocket disconnected user=%s", user_id)
+
+
+@app.post("/api/teams/{team_id}/elect-leader")
+def team_elect_leader(body: inputs.ElectLeaderInput, ctx: TeamContext):
+    winner = ctx.vote_leader(body.candidate_id)
+    if winner:
+        winner_dp = ctx.db.get(DemoProfile, winner)
+        wname = winner_dp.name if winner_dp else winner
+        _push_team_event(ctx, "leader_elected", notify_others=f"Nhóm {ctx.team.name} đã thống nhất bầu {wname} làm Trưởng nhóm (Lead).")
+    else:
+        _push_team_event(ctx, "leader_vote")
+    return ctx.view()
+
+
+@app.post("/api/teams/{team_id}/leave")
+def team_leave(ctx: TeamContext):
+    team_name = ctx.team.name
+    still_exists = ctx.leave()
+    if still_exists:
+        _push_team_event(ctx, "member_left", notify_others=f"Một thành viên vừa rời khỏi {team_name}.")
+    return {"ok": True}
 
 
 if __name__ == "__main__":

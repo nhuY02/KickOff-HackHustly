@@ -66,8 +66,9 @@ class SecurityTests(TestCase):
 
     def test_all_private_routes_require_session(self):
         routes = [r for r in app.routes if r.path.startswith(("/api/me/", "/api/agent/", "/api/teams"))]
-        self.assertEqual(len(routes), 30)
+        self.assertEqual(len(routes), 50)
         for route in routes:
+            windows.clear()
             with self.subTest(path=route.path):
                 path = (
                     route.path.replace("{study_id}", "unknown")

@@ -8,7 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from backend.approvals import approval_card, create_approval
 from backend.contributions import matching_summary
-from backend.db import Competition, DemoProfile, Team, TeamMember, Workspace, settings
+from backend.db import Account, Competition, DemoProfile, Team, TeamMember, Workspace, settings
 from backend.evidence import analyze_github, extract, initial_skills, read_cv, uid
 from backend.scoring import LABELS
 
@@ -39,7 +39,8 @@ def create(db, owner, contest):
         if team.contest_id == contest.id:
             return WorkspaceTeam(db, owner, team.id)
     team = Team(id=uid(), name=f"Nhóm {contest.title}", contest_id=contest.id, status="forming",
-                state=dict(plans=[], drafts={}, approvals={}, runs={}, analyzed=[], contributions={}))
+                state=dict(plans=[], drafts={}, approvals={}, runs={}, analyzed=[], contributions={},
+                           topic=None, chat_log=[]))
     db.add(team)
     db.flush()
     db.add(TeamMember(team_id=team.id, user_id=owner.state["user"]["id"], role="leader",
@@ -87,10 +88,15 @@ class WorkspaceTeam:
         if self.team.status != "forming":
             raise HTTPException(409, "Chỉ mời thành viên khi nhóm đang hình thành.")
         # Public demo profile IDs are not credentials. Bind only a unique live
-        # session, or use the invitation identifier supplied by its owner.
-        profile = self.db.get(DemoProfile, target)
-        lookup = (Workspace.state["user"]["id"].as_string() == target if profile else
-                  Workspace.state["team_invite_id"].as_string() == target)
+        # session, or use the invitation identifier / registered email supplied by its owner.
+        raw_target = (target or "").strip()
+        if "@" in raw_target:
+            acc = self.db.scalar(select(Account).where(Account.email == raw_target.lower()))
+            if acc:
+                raw_target = acc.id
+        profile = self.db.get(DemoProfile, raw_target)
+        lookup = (Workspace.state["user"]["id"].as_string() == raw_target if profile else
+                  Workspace.state["team_invite_id"].as_string() == raw_target)
         sessions = self.db.scalars(select(Workspace).where(Workspace.expires > time(), lookup).limit(2)).all()
         if len(sessions) > 1:
             raise HTTPException(409, "Nhiều phiên đang mở. Hãy mời bằng team_invite_id của thành viên.")
@@ -148,6 +154,62 @@ class WorkspaceTeam:
         member.cv_skills = skills
         self.forget_analysis(user)
 
+    def upload_own(self, file):
+        """Allow any team member (Lead or Member) to upload their OWN CV directly."""
+        member = self.members.get(self.actor)
+        if not member:
+            raise HTTPException(404, "Không tìm thấy thành viên.")
+        member.cv_consent = True
+        skills = deepcopy(initial_skills(self.db.get(DemoProfile, self.actor)))
+        extract({"skills": skills}, read_cv(file), "self")
+        member.cv_skills = skills
+        self.forget_analysis(self.actor)
+
+    def leave(self):
+        """Remove current user from this team. Promotes next member if leader leaves, or deletes empty team."""
+        member = self.members.pop(self.actor, None)
+        if not member:
+            raise HTTPException(404, "Không tìm thấy thành viên trong nhóm.")
+        was_leader = member.role == "leader"
+        self.db.delete(member)
+        self.db.flush()
+        if not self.members:
+            self.db.delete(self.team)
+            self.db.flush()
+            return False
+        if was_leader:
+            next_leader = next(iter(self.members.values()))
+            next_leader.role = "leader"
+        self.forget_analysis(self.actor)
+        self.db.flush()
+        return True
+
+    def vote_leader(self, candidate_id: str):
+        """Record a member's vote for team leader; elect when majority/consensus is reached."""
+        if candidate_id not in self.members:
+            raise HTTPException(404, "Không tìm thấy thành viên được đề cử.")
+        votes = self.state.setdefault("leader_votes", {})
+        votes[self.actor] = candidate_id
+        self.state["leader_vote_note"] = None
+        total = len(self.members)
+        counts: dict[str, int] = {}
+        for cid in votes.values():
+            counts[cid] = counts.get(cid, 0) + 1
+        needed = (total // 2) + 1 if total > 2 else total
+        winner = next((cid for cid, cnt in counts.items() if cnt >= needed), None)
+        if winner:
+            for uid_m, m in self.members.items():
+                m.role = "leader" if uid_m == winner else "member"
+            self.state["leader_elected"] = True
+            self.state["leader_votes"] = {}
+            self.state["leader_vote_note"] = None
+        elif len(votes) >= total:
+            self.state["leader_votes"] = {}
+            self.state["leader_vote_note"] = "Kết quả đang hòa phiếu — nhóm hãy thống nhất bầu lại 1 Trưởng nhóm nhé!"
+        self.changed()
+        self.db.flush()
+        return winner
+
     def skills(self, member):
         if not member.cv_consent:
             raise HTTPException(403, "Thành viên chưa đồng ý đọc CV trong nhóm.")
@@ -157,6 +219,10 @@ class WorkspaceTeam:
         # The sample CV is isolated from private profile edits. Reuse only
         # author-checked commits already imported with separate GitHub consent.
         skills = deepcopy(initial_skills(self.db.get(DemoProfile, member.user_id)))
+        if member.user_id.startswith("acc-"):
+            for k, v in (person.state.get("skills") or {}).items():
+                if isinstance(v, dict) and v.get("status") == "yes" and v.get("evidence"):
+                    skills[k] = deepcopy(v)
         if member.cv_skills is not None:
             skills.update(deepcopy(member.cv_skills))
         if person.state.get("consent_flags", {}).get("read_github"):
@@ -223,6 +289,29 @@ class WorkspaceTeam:
         return [dict(t, status="pending_done") if t["id"] in pending_ids else t
                 for t in self.plan["tasks"]] if self.plan else []
 
+    def set_topic(self, title: str, summary: str = "", source: str = "manual", filename: str | None = None):
+        clean_title = (title or "").strip()[:240]
+        clean_summary = (summary or "").strip()[:2000]
+        if not clean_title:
+            raise HTTPException(422, "Tên đề tài không được để trống.")
+        profile = self.db.get(DemoProfile, self.actor)
+        self.state["topic"] = {
+            "title": clean_title,
+            "summary": clean_summary,
+            "source": source,
+            "filename": filename,
+            "updated_by": profile.name if profile else self.actor,
+        }
+        self.changed()
+        return self.state["topic"]
+
+    def append_chat(self, entry: dict):
+        log = self.state.setdefault("chat_log", [])
+        log.append(entry)
+        if len(log) > 80:
+            del log[:-80]
+        self.changed()
+
     def view(self):
         plan = self.plan
         contributions = list(self.state["contributions"].values())
@@ -246,6 +335,15 @@ class WorkspaceTeam:
             tasks=self.backlog(), analysis=self.analysis(self.state["analyzed"]),
             contributions=contributions, contribution_status="Đã chốt" if self.team.status == "finalized"
             else ("Đang xác nhận" if contributions else "Chưa tính"),
+            topic=self.state.get("topic"),
+            topic_draft=self.state.get("topic_draft"),
+            leader_elected=self.state.get("leader_elected", True),
+            leader_votes=self.state.get("leader_votes", {}),
+            leader_vote_note=self.state.get("leader_vote_note"),
+            suggested_tech=self.state.get("suggested_tech", []),
+            group_summary=self.state.get("group_summary"),
+            member_briefs=self.state.get("member_briefs", {}),
+            chat_log=self.state.get("chat_log", [])[-40:],
             pending_approvals=[approval_card(a) for a in self.active()
                                if self.actor in a["payload"]["reviewers"]])
 

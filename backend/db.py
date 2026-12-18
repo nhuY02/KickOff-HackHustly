@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(30, ge=1)
     max_claim_revisions: int = Field(2, ge=0, le=2)
     github_token: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    github_redirect_uri: str = "http://localhost:8000/api/auth/github/callback"
     llm_api_key: str = ""
     llm_base_url: str = ""
     llm_model_writer: str = ""
@@ -42,6 +45,11 @@ class Settings(BaseSettings):
     contrib_w_completion: float = Field(0.6, ge=0, le=1)
     contrib_w_share: float = Field(0.4, ge=0, le=1)
     contrib_min_tasks: int = Field(3, ge=1)
+    smtp_host: str = ""
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
 
     @model_validator(mode="after")
     def validate_weights(self):
@@ -122,3 +130,21 @@ class TeamMember(Base):
     role: Mapped[str]
     cv_consent: Mapped[bool] = mapped_column(default=False)
     cv_skills: Mapped[dict | None] = mapped_column(JSON)
+
+
+class Account(Base):
+    """Registered user account with scrypt password hashing and email OTP verification."""
+
+    __tablename__ = "accounts"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(unique=True, index=True)
+    name: Mapped[str]
+    password_hash: Mapped[str]
+    email_verified: Mapped[bool] = mapped_column(default=False)
+    verify_code_hash: Mapped[str | None] = mapped_column(default=None)
+    verify_expires: Mapped[float | None] = mapped_column(default=None)
+    reset_code_hash: Mapped[str | None] = mapped_column(default=None)
+    reset_expires: Mapped[float | None] = mapped_column(default=None)
+    created_at: Mapped[float] = mapped_column(default=0.0)
+    saved_state: Mapped[dict | None] = mapped_column(JSON, default=None)

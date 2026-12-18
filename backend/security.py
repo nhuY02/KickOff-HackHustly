@@ -9,6 +9,7 @@ from time import monotonic
 from fastapi.responses import JSONResponse
 
 from backend.db import settings
+from backend.logging_config import request_id_var, safe_trace
 
 PRODUCTION = settings.app_env == "production"
 if PRODUCTION and len(settings.session_secret) < 32:
@@ -18,6 +19,7 @@ COOKIE = "hustly_session"
 TTL = 86400
 windows = OrderedDict()
 logger = logging.getLogger(__name__)
+http_logger = logging.getLogger("hustly.http")
 
 
 def digest(token):
@@ -47,7 +49,11 @@ async def guard(request, call_next):
         origin = request.headers.get("origin")
         if origin and origin not in (settings.frontend_origin, str(request.base_url).rstrip("/")):
             return error(403, "Nguồn truy cập không hợp lệ.")
-        if request.headers.get("sec-fetch-site") == "cross-site" and not origin:
+        if (
+            request.headers.get("sec-fetch-site") == "cross-site"
+            and not origin
+            and not (request.method == "GET" and request.url.path.startswith("/api/auth/github/"))
+        ):
             return error(403, "Yêu cầu khác trang.")
         host = request.client.host if request.client else "unknown"
         wait = retry_after(("api", host), settings.rate_limit_per_minute)
@@ -62,8 +68,11 @@ async def guard(request, call_next):
             return error(401, "Cần đăng nhập.")
         size = request.headers.get("content-length", "0")
         path = request.url.path
-        cv = path == "/api/me/cv" or (path.startswith("/api/teams/") and path.endswith("/cv"))
-        limit = 2_100_000 if cv else 160_000
+        upload = (
+            path == "/api/me/cv"
+            or (path.startswith("/api/teams/") and (path.endswith("/cv") or path.endswith("/topic/file")))
+        )
+        limit = 2_100_000 if upload else 160_000
         if not size.isascii() or not size.isdigit() or len(size) > 9 or int(size) > limit:
             return error(413, "Yêu cầu quá lớn.")
         if request.headers.get("transfer-encoding"):
@@ -72,18 +81,43 @@ async def guard(request, call_next):
 
 
 async def secure_responses(request, call_next):
+    req_id = secrets.token_hex(4)
+    token = request_id_var.set(req_id)
+    started = monotonic()
     try:
-        response = await call_next(request)
-    except Exception as exc:
-        # Exception messages can contain private inputs, URLs or SQL parameters.
-        logger.error("Unhandled API error (%s)", type(exc).__name__)
-        response = error(500, "Máy chủ gặp lỗi. Vui lòng thử lại sau.")
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    if PRODUCTION or request.url.scheme == "https":
-        response.headers["Strict-Transport-Security"] = "max-age=31536000"
-    return response
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            # Exception messages can contain private inputs, URLs or SQL parameters.
+            logger.error(
+                "Unhandled API error (%s) on %s %s at %s",
+                type(exc).__name__,
+                request.method,
+                request.url.path,
+                safe_trace(exc),
+            )
+            response = error(500, "Máy chủ gặp lỗi. Vui lòng thử lại sau.")
+        duration_ms = int((monotonic() - started) * 1000)
+        status = response.status_code
+        path = request.url.path
+        if path != "/health":
+            log_fn = (
+                http_logger.error
+                if status >= 500
+                else http_logger.warning
+                if status >= 400
+                else http_logger.info
+            )
+            log_fn("%s %s -> %d (%dms)", request.method, path, status, duration_ms)
+        response.headers["X-Request-Id"] = req_id
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if PRODUCTION or request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+    finally:
+        request_id_var.reset(token)

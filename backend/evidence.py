@@ -59,9 +59,11 @@ def extract(state, text, source):
 
 def analyze_github(state, repos):
     """Use the same author-filtered commit projection for private and team reads."""
-    for commits in repos.values():
+    for repo_name, commits in repos.items():
         for commit in commits:
-            extract(state, commit["quote"], "github")
+            quote = commit["quote"]
+            labeled = f"Repo {repo_name}: {quote}" if repo_name and not quote.startswith("Repo ") else quote
+            extract(state, labeled, "github")
 
 
 def read_cv(file):
@@ -88,24 +90,67 @@ def read_cv(file):
         raise HTTPException(422, "CV không đọc được hoặc vượt 12 trang / 100.000 ký tự.") from None
 
 
-def public_commits(username):
-    username = username.removeprefix("@")
+def parse_github_target(raw: str) -> tuple[str, str | None]:
+    """Accept '@user', 'user', 'https://github.com/user', or 'https://github.com/user/repo'."""
+    value = (raw or "").strip()
+    target_repo: str | None = None
+    if re.match(r"^(?:https?://)?(?:www\.)?github\.com/", value, re.I):
+        url = httpx.URL(value if "://" in value else f"https://{value}")
+        if (url.host or "").lower() not in ("github.com", "www.github.com"):
+            raise HTTPException(422, "Liên kết GitHub không hợp lệ.")
+        parts = [p for p in url.path.strip("/").split("/") if p]
+        if not parts:
+            raise HTTPException(422, "Tên GitHub không hợp lệ.")
+        value = parts[0]
+        if len(parts) >= 2:
+            repo_name = parts[1].removesuffix(".git")
+            candidate = f"{value}/{repo_name}"
+            if re.fullmatch(REPO, candidate) and repo_name not in {".", ".."}:
+                target_repo = candidate
+    username = value.removeprefix("@")
     if not re.fullmatch(USERNAME, username):
         raise HTTPException(422, "Tên GitHub không hợp lệ.")
+    return username, target_repo
+
+
+def fetch_github_profile_repos(username: str, token: str | None = None) -> tuple[dict, list[dict]]:
+    """Fetch public repos metadata + author-verified commits for GitHub OAuth or pasted GitHub URL."""
+    username, target_repo = parse_github_target(username)
     headers = {"Accept": "application/vnd.github+json"}
-    if settings.github_token:
-        headers["Authorization"] = f"Bearer {settings.github_token}"
-    found = {}
+    auth_token = token or settings.github_token
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
+    found: dict[str, list[dict]] = {}
+    repo_cards: list[dict] = []
     try:
         with httpx.Client(base_url="https://api.github.com", headers=headers, timeout=6) as api:
-            repos = api.get(f"/users/{username}/repos", params={"sort": "pushed", "per_page": 5})
-            if repos.status_code == 404:
-                raise HTTPException(404, "Không tìm thấy tài khoản GitHub.")
-            for repo in repos.raise_for_status().json():
+            if target_repo:
+                r_meta = api.get(f"/repos/{target_repo}")
+                if r_meta.status_code == 404:
+                    raise HTTPException(404, "Không tìm thấy kho mã nguồn GitHub công khai.")
+                repo_list = [r_meta.raise_for_status().json()]
+            else:
+                repos = api.get(f"/users/{username}/repos", params={"sort": "pushed", "per_page": 6})
+                if repos.status_code == 404:
+                    raise HTTPException(404, "Không tìm thấy tài khoản GitHub.")
+                repo_list = repos.raise_for_status().json()
+            for repo in repo_list:
                 name = repo["full_name"]
                 if (repo.get("private", True) or not re.fullmatch(REPO, name)
                         or name.split("/")[1] in {".", ".."}):
                     continue
+                lang = repo.get("language") or ""
+                desc = (repo.get("description") or "").strip()
+                topics = [str(t) for t in (repo.get("topics") or []) if t][:5]
+                tech_stack = [x for x in [lang, *topics] if x]
+                repo_cards.append({
+                    "id": f"gh-{repo.get('id', name)}",
+                    "title": repo.get("name") or name,
+                    "role": f"GitHub (@{username})",
+                    "summary": desc or f"Kho mã nguồn công khai trên GitHub ({lang or 'nhiều ngôn ngữ'}).",
+                    "repo_url": repo.get("html_url") or f"https://github.com/{name}",
+                    "tech_stack": tech_stack or ["GitHub"],
+                })
                 response = api.get(f"/repos/{name}/commits", params={"author": username, "per_page": 8})
                 if response.status_code == 409:
                     continue
@@ -117,6 +162,18 @@ def public_commits(username):
                     if message and len(message) <= 350:
                         found.setdefault(name.lower(), []).append(
                             dict(quote=message, sha=commit["sha"], author=login))
+                # Also extract skills from repo language/description if author has verified commits or owns the repo
+                if lang or desc:
+                    repo_signal = f"{repo.get('name', '')} {lang} {desc} {' '.join(topics)}".strip()
+                    if repo_signal and name.lower() not in found:
+                        found[name.lower()] = [dict(quote=repo_signal[:300], sha="repo-meta", author=username)]
+    except HTTPException:
+        raise
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         raise HTTPException(502, "GitHub chưa phản hồi hợp lệ. Hãy thử lại sau.") from None
+    return found, repo_cards
+
+
+def public_commits(username, token: str | None = None):
+    found, _ = fetch_github_profile_repos(username, token=token)
     return found

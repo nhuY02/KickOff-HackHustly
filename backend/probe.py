@@ -16,8 +16,7 @@ def probe():
          "After receiving its result reply with only the exact code. Never guess."},
         {"role": "user", "content": "What is the current synthetic test code?"},
     ]
-    first = chat(messages, settings.llm_model_writer, tools=[tool],
-                 tool_choice={"type": "function", "function": {"name": "lookup_demo_code"}})
+    first = chat(messages, settings.llm_model_writer, tools=[tool], tool_choice="auto")
     if len(first.calls) != 1:
         raise RuntimeError("missing tool_calls")
     call = first.calls[0]

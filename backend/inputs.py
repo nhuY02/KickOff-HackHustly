@@ -124,3 +124,63 @@ class Claim(Input):
 class Update(Input):
     claims: list[Claim] = Field(min_length=1, max_length=12)
     approved: bool
+
+
+class TeamTopic(Input):
+    title: str = Field(min_length=2, max_length=240)
+    summary: str = Field(default="", max_length=2000)
+
+
+class NotificationPrefs(Input):
+    frequency: Literal["weekly_1", "weekly_2", "off"] = "weekly_2"
+    enabled: bool = True
+
+
+class RegisterInput(Input):
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=160)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class LoginInput(Input):
+    email: str = Field(min_length=5, max_length=160)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class VerifyEmailInput(Input):
+    email: str = Field(min_length=5, max_length=160)
+    code: str = Field(min_length=6, max_length=6)
+
+
+class EmailOnlyInput(Input):
+    email: str = Field(min_length=5, max_length=160)
+
+
+class ResetPasswordInput(Input):
+    email: str = Field(min_length=5, max_length=160)
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=1, max_length=128)
+
+
+class ProfileUpdateInput(Input):
+    name: str = Field(min_length=2, max_length=80)
+    bio: str = Field(default="", max_length=400)
+    tribe: str = Field(default="Thành viên Hustly", max_length=60)
+    school: str = Field(default="", max_length=120)
+    province: str = Field(default="", max_length=80)
+    dob: str = Field(default="", max_length=20)
+    gender: str = Field(default="", max_length=30)
+    domains: list[str] = Field(default_factory=list, max_length=10)
+    skillset: list[str] = Field(default_factory=list, max_length=5)
+
+
+class QueueRespondInput(Input):
+    accept: bool
+
+
+class TeamSummarizeInput(Input):
+    feedback: str = Field(default="", max_length=600)
+
+
+class ElectLeaderInput(Input):
+    candidate_id: Code

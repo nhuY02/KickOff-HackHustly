@@ -8,3 +8,4 @@ python-multipart>=0.0.22,<1
 pypdf>=6.7,<8
 google-auth[requests]>=2.35,<3
 openai>=2,<3
+websockets>=12,<16

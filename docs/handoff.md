@@ -1,8 +1,34 @@
-## 17/12 — B1–B3
+# Handoff Log — Hustly Agent
 
-Chạy theo README từ thư mục gốc. PostgreSQL 16 dùng cổng 55432 trên máy thử. GET /health trả ok. GET /api/competitions trả items gồm 8 cuộc giả lập sau hai lần seed. Có 3 hồ sơ mẫu minh, lan, newbie. Hai test qua.
+## Frontend (Antigravity) — Cập nhật 17/12/2026
 
-Frontend có thể thử danh mục công khai. Các API đăng nhập, chấm điểm, câu hỏi và case study chưa có. Tiếp theo là B4–B7.
+### Đã hoàn thành
+- **F1 (`frontend/`)**: Khung Vite 6 + React 19 + TypeScript với `envDir: ".."`, cấu hình chuyển đổi `VITE_USE_MOCK` và `VITE_API_BASE_URL` (không đặt API key nào ở biến `VITE_*`).
+- **Mock API & Động cơ chấm điểm cục bộ (`frontend/src/api/`)**:
+  - Đúng 100% hợp đồng API ở mục 8 `AGENTS.md` (`types.ts`, `mockApi.ts`, `realApi.ts`).
+  - Thuật toán lọc điều kiện, chấm điểm (`0,5/0,3/0,2` và `0,625/0,375`), độ sẵn sàng 0–100 kèm breakdown theo trọng số nguồn (`organizer: 1,0`, `github: 0,7`, `self: 0,4`), Information Gain (`scoringEngine.ts`).
+  - Unit test Vitest (`src/api/scoringEngine.test.ts`): 5/5 test pass (gồm test `gain ≈ 0,92`, `gain = 0`, khác biệt xếp hạng IT vs Marketing, lọc năm học, khóa kỹ năng sau 3 câu).
+- **F2 (`ProfileView.tsx`)**: Chọn 3 hồ sơ mẫu (`minh`, `lan`, `newbie`), chọn sở thích, mục tiêu, checkbox xin phép đọc dữ liệu & theo dõi hành vi, nút xóa toàn bộ dữ liệu (`DELETE /me/data`), tải CV (`POST /me/cv`), quét GitHub (`POST /me/github`), và bản đồ kỹ năng bấm vào xem bằng chứng gốc + sửa.
+- **F3 & F4 (`RecommendationsView.tsx`)**:
+  - Không có khung chat; mở ra thấy ngay kết quả trên từng thẻ.
+  - Câu hỏi thích ứng nằm trực tiếp trên thẻ với 4 nút (`Đã làm thực tế`, `Mới học`, `Chưa`, `Bỏ qua`), bấm xong cập nhật điểm & thứ tự ngay lập tức.
+  - Bấm vào độ sẵn sàng xem chi tiết cộng/trừ; bấm vào từng kỹ năng xem bằng chứng gốc & sửa.
+  - Hiển thị cả hai cuộc thi khi sát điểm (chênh ≤ 5 điểm); ghi rõ phần thiếu + nút `Trả lời thêm` khi độ tin cậy thấp; nhãn `Dữ liệu giả lập`, `Thử thách`, `Ưu tiên thực tập`; nút mô phỏng chế độ dự phòng khi LLM lỗi.
+- **F5 (`PortfolioView.tsx`)**: Tạo bản nháp Case Study sau thi, xem bằng chứng từng nhận định, sửa nhận định (tự chuyển nguồn sang `self`), duyệt trước khi lưu vào Portfolio (`GET /me/portfolio` chỉ hiện bản đã duyệt).
+- **F7 (`docs/demo-script.md`)**: Hoàn thành kịch bản demo 6 cảnh (3 phút – 3 phút 30 giây).
+
+### Cách chạy thử
+```powershell
+cd frontend
+npm install
+npm test        # Chạy 5 unit tests chấm điểm & Information Gain
+npm run build   # Kiểm tra TypeScript & build production
+npm run dev     # Chạy giao diện tại http://localhost:5173 (mặc định Mock API)
+```
+
+### Còn thiếu / Cần phối hợp với Backend (Codex) cho F6
+- Backend chưa khởi tạo (`backend/`, `.env`, `data/`). Khi Codex hoàn thành các endpoint ở mục 8 và bật CORS cho `http://localhost:5173` với `allow_credentials=True` (để gửi cookie phiên `credentials: 'include'`), chỉ cần đặt `VITE_USE_MOCK=false` trong `.env` gốc để nối API thật.
+- Lưu ý nhỏ cho API thật: hiện tại khi người dùng bấm vào một nhận định trong Case Study (`PortfolioView`), giao diện tra cứu đoạn trích gốc qua `evidence_ids`. Nếu backend trả thêm `evidence_quotes` hoặc cung cấp endpoint tra cứu bằng chứng theo ID (hoặc nhúng trong `/me/skills`), hãy ghi chú lại ở đây để frontend hiển thị đầy đủ nguyên văn từ DB.
 
 ## Backend (Codex) — 17/12/2026
 
@@ -15,6 +41,24 @@ B1–B7 đã triển khai. B8 đã có phiên, phân quyền, giới hạn, tíc
 - Đọc header X-Case-Mode khi POST /me/case-studies. Với template, cần hiển thị nhãn dùng mẫu dự phòng. Với gemini, chỉ nhận câu đã soát. Khi không còn câu nào, đề nghị người dùng bổ sung nguồn.
 - Kỹ năng có trích dẫn trong /me/skills. Nguồn riêng của case study nằm trong DB của phiên, JSON chỉ có evidence_ids. Cần người duyệt mở rộng mục 8 nếu UI muốn truy vấn nguyên văn riêng cho case study.
 - Đã kiểm tra tác giả commit liên kết với username. Chưa có OAuth. Chỉ repo đã quét mới cấp bằng chứng GitHub. Chưa kiểm thử trình duyệt với API thật, thuộc F6.
+
+
+## Yêu cầu đổi LLM sang Vilao API (`claude-3-sonnet`) — Cập nhật 17/12/2026
+
+Chủ dự án đã chốt chuyển nhà cung cấp LLM từ Gemini API sang **Vilao API** (tương thích OpenAI SDK) với model **`claude-3-sonnet`**:
+- Đã cập nhật mục 2 và mục 6 trong `AGENTS.md`:
+  - `LLM_API_KEY=`
+  - `LLM_BASE_URL=https://api.vilao.ai/v1`
+  - `LLM_MODEL_WRITER=claude-3-sonnet`
+  - `LLM_MODEL_CHECKER=claude-3-sonnet`
+  - `LLM_TIMEOUT_SECONDS=30`
+- **Nhờ Codex cập nhật phía backend** (Antigravity không sửa `backend/`, `.env*`, `README.md` theo quy tắc mục 3):
+  1. Cập nhật `backend/db.py`, `.env.example`, `.env` và `README.md` sang các biến `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL_WRITER=claude-3-sonnet`, `LLM_MODEL_CHECKER=claude-3-sonnet`.
+  2. Đổi hàm `generate()` trong `backend/studies.py` gọi `POST {LLM_BASE_URL}/chat/completions` với header `Authorization: Bearer {LLM_API_KEY}` và payload chuẩn OpenAI (`model`, `messages`, `temperature: 0`), giữ nguyên cơ chế fallback trả header `X-Case-Mode: template` khi thiếu key hoặc lỗi gọi API.
+  3. Cập nhật unit test tích hợp tương ứng trong `backend/test_integrations.py`.
+- **Phía Frontend (Antigravity đã cập nhật)**:
+  - Cập nhật nội dung xin phép (consent) trong `ProfileView.tsx` nêu rõ việc gửi đoạn bằng chứng case study sang Vilao API (`claude-3-sonnet`) khi bật LLM.
+  - Đọc header `X-Case-Mode` khi gọi `POST /me/case-studies` trong `realApi.ts` và hiển thị cảnh báo chế độ mẫu dự phòng (`template`) hoặc nhắc bổ sung bằng chứng nếu không còn câu đạt soát.
 
 ## Rà soát theo tiêu chí VinUni — 17/12/2026
 
@@ -41,6 +85,67 @@ B1–B7 đã triển khai. B8 đã có phiên, phân quyền, giới hạn, tíc
 - B0 đã rà lại backend và 28 trang QA. Giữ bộ tính điểm, Information Gain, trích kỹ năng, đối chiếu nguồn, kiểm tra tác giả GitHub, session và các chốt bảo mật C2/C6. Các API cũ sửa kỹ năng, ghi sự kiện, duyệt trực tiếp bản nháp không phù hợp HITL mới. Không nối các nút duyệt mới vào API ghi cũ.
 - B1 thêm bảng hustly_profiles và ba hồ sơ giả lập it, marketing, newbie. Domain và skillset là tự khai. Không suy năm học từ ngày sinh. Giữ 8 cuộc thi, từ điển kỹ năng, seed theo ID. Cấu hình local cũ được bảo toàn. Thêm MAX_AGENT_STEPS và APPROVAL_TTL_MINUTES.
 - B1b dùng OpenAI SDK, endpoint Vilao lấy từ môi trường. Mã kiểm tra ngẫu nhiên chỉ sinh sau khi nhận tool_calls. Lần đầu chưa xác nhận được tool_calls (ModelFormatError). Không coi kết quả mô phỏng là đã đạt B1b.
+
+
+## Frontend Agent UI + HITL (Antigravity) — Cập nhật 17/12/2026 (theo AGENTS.md bản AI Agent)
+
+### Đã hoàn thành (`F0`–`F6`, `F8`)
+- **F0**: Giữ lại `ModalDialog.tsx` (native `<dialog>` theo Modern Web Guidance), `SourceBadge.tsx`, `scoringEngine.ts` (Information Gain) và cấu hình Vite `envDir: ".."`.
+- **F1 (Mô phỏng hustlyspace nền tối)**:
+  - Menu `Home` / `Projects` / `Your Activities`, nền tối, không dùng logo thật, gắn nhãn `Dữ liệu giả lập`.
+  - Trang hồ sơ đủ trường mục 2 (`HustlyHomeView.tsx`): tên, bio, tribe, social links, ngày sinh, giới tính, tỉnh, trường, CV (tải lên/hiển thị link), domains (nhiều chọn, nguồn `self`), skillset (tối đa 5, nguồn `self`), nút `Share profile`, consent `read_cv`/`read_github` (`PUT /me/consent`), xóa dữ liệu (`DELETE /me/data`).
+  - Chuyển đổi 3 hồ sơ mẫu (`it`, `marketing`, `newbie`) qua `POST /auth/demo` (dọn sạch state người cũ trước khi nạp người mới), không tràn ngang trên mobile 390px.
+- **F2–F6 (Floating AI Agent + Tool Calling + HITL)**:
+  - Nút mở Agent ở góc phải dưới + `AgentDrawer.tsx`: ô nhập yêu cầu, 4 nút gợi ý sẵn, timeline hiển thị từng bước tool (`get_profile`, `search_competitions`, `get_competition`, `read_cv`, `analyze_github`, `match_profile`, `select_question`, `draft_case_study`, `update_profile`, `publish_portfolio`, `save_competition`), tự động poll `GET /agent/runs/{id}` mỗi 1 giây khi `status === "running"`.
+  - Thẻ `recommendation`, thẻ `question` (4 nút trả lời gọi `POST /agent/runs/{id}/answer`), thẻ `case_study`, và thẻ duyệt HITL (`ApprovalCardView.tsx`: so sánh Before/After, nút Duyệt / Sửa / Từ chối gọi `POST /agent/approvals/{id}`, nội dung tự sửa gắn nguồn `self`).
+  - Sau khi duyệt `publish_portfolio`, `update_profile` hoặc `save_competition`, trang nền (`Home` / `Projects` / `Your Activities`) tự gọi lại `GET /me/profile` và `GET /me/portfolio` để cập nhật ngay.
+- **F8**: Đã cập nhật `docs/demo-script.md` đúng luồng AI Agent + Tool Calling + HITL.
+- **Kiểm thử frontend**: `npm test` (3/3 pass: gain ≈ 0,92, 2 yêu cầu khác nhau ra 2 chuỗi tool khác nhau, từ chối HITL không đổi dữ liệu & duyệt 2 lần bị chặn), `npm run build` pass.
+
+### Phối hợp với Backend (Codex) cho F7
+- `frontend/src/api/realApi.ts` đã bám đúng 11 endpoint mục 10 (`POST /auth/demo`, `GET /me/profile`, `PUT /me/consent`, `POST /me/cv`, `GET /competitions`, `POST /agent/runs`, `GET /agent/runs/{id}`, `POST /agent/runs/{id}/answer`, `POST /agent/approvals/{id}`, `GET /me/portfolio`, `DELETE /me/data`).
+- Lưu ý: khi Codex đang chuyển backend sang kiến trúc Agent mục 10, có thể tạm đặt `VITE_USE_MOCK=true` trong `.env` để demo giao diện Agent cục bộ ngay; khi backend hoàn thành các endpoint `/agent/*` và `/me/profile`, chỉ cần đặt `VITE_USE_MOCK=false` để nối API thật.
+
+
+## Đề xuất SSE Streaming cho trải nghiệm AI Agent — 17/12/2026
+- Chủ dự án yêu cầu các bước Agent suy nghĩ / gọi tool và phản hồi hiển thị dạng **SSE Streaming** mượt mà (chỉ hiện trạng thái đang xử lý trực tiếp, xong tự ẩn, chữ xuất hiện theo luồng).
+- Nhờ Codex cân nhắc bổ sung endpoint SSE `GET /api/agent/runs/{id}/stream` (hoặc giữ song song `GET /api/agent/runs/{id}` theo mục 10 để tương thích) khi triển khai `B2`–`B5`.
+
+
+## Kết quả B1b live với Vilao API (`claude-sonnet-5-5`) — 17/12/2026
+- **Nguyên nhân lỗi 400 trước đó**: Vilao `claude-sonnet-5-5` trả lỗi `does not support forced tool_choice; use auto or none` khi truyền `tool_choice={"type":"function",...}`.
+- **Đã sửa** [backend/probe.py](file:///e:/KickOff-HackHustly/backend/probe.py#L19) sang `tool_choice="auto"` và chạy kiểm tra thật:
+  - `B1b: native tool_calls OK`
+  - `B1b: round-trip OK` (model nhận kết quả tool ở lượt 2 và trả đúng mã sinh ngẫu nhiên).
+  - `unittest discover -s backend`: **38/38 test pass**.
+- **Lưu ý cho Codex khi làm B2–B5**: Trong vòng lặp Agent (`backend/llm.py` / agent loop), **luôn dùng `tool_choice="auto"` hoặc `"none"`**, không dùng forced `tool_choice`.
+
+
+## Team Workspace ("Teammate") & Điểm đóng góp — Frontend (Antigravity) — 18/12/2026
+
+Đã triển khai đầy đủ phạm vi Frontend **`F1`–`F4`** theo `TEAM_WORKSPACE_FEATURE.md` (không sửa `AGENTS.md`, `backend/`, `data/`, `.env*`):
+
+### Đã hoàn thành (`F1`–`F4`)
+- **Cấu hình không cứng tên tab**: đọc từ `VITE_TEAM_TAB_LABEL` (mặc định `Teammate`) và cờ bật/tắt `VITE_TEAM_FEATURE_ENABLED` (mặc định `true`) trong `frontend/src/api/index.ts` và `frontend/src/vite-env.d.ts`.
+- **Tái sử dụng thành phần sẵn có**:
+  - `ApprovalCardView.tsx`: mở rộng nhãn tiếng Việt thân thiện và xem trước cho 4 tool HITL mới (`save_team_plan`, `report_task_done`, `propose_contribution`, `add_contribution_to_profile`).
+  - `AgentDrawer.tsx`: bổ sung tên hiển thị cho 7 tool nhóm và bộ hiển thị cho 3 thẻ mới (`team_analysis`, `team_plan`, `contribution`).
+  - `SourceBadge.tsx`: bổ sung nguồn `team` (`Nhóm xác nhận`).
+  - `ModalDialog.tsx`: thêm nút **Mở không gian Teammate** sau khi xác nhận ghép đội.
+- **Màn hình mới (`TemplateWorkspaceView.tsx`)**:
+  - Tab **Teammate** đặt cùng cấp `Home / Projects / Your Activities`; nút **Ghép nhóm** trên thẻ cuộc thi ở `Home` dẫn thẳng sang tab Teammate của đúng cuộc thi đó.
+  - 5 khu vực rõ ràng: (1) Thành viên & quyền đọc CV (`cv_consent` mặc định tắt khi mời; thành viên tự bật/tắt trước khi AI đọc CV), (2) Phân tích nhóm (**Điểm mạnh** & **Phần còn thiếu** kèm bằng chứng, không dùng từ "điểm yếu"), (3) Kế hoạch & Backlog (`Chưa làm` / `Chờ duyệt xong` / `Đã hoàn thành`), (4) Khung chat cập nhật tiến độ (thuộc đúng nhóm, tạo thẻ duyệt HITL `report_task_done` trước khi tích xong), (5) Nộp bài & Điểm đóng góp (`Chưa tính` khi chưa nộp bài; `Chưa đủ dữ liệu` khi nhóm hoàn thành `< 3` việc; hiển thị breakdown công thức và nút đề xuất/đưa vào hồ sơ qua duyệt HITL).
+- **Hiển thị đóng góp trên Hồ sơ & Portfolio**:
+  - `HustlyHomeView.tsx` (cột hồ sơ trái) và `ProjectsView.tsx` hiển thị mục đóng góp nhóm kèm nhãn `Nhóm xác nhận` và cơ sở số việc hoàn thành / cuộc thi.
+- **Kiểm thử Frontend**: `npm run build` (`tsc -b && vite build`) pass không lỗi; `npm test` (Vitest) **6/6 pass**, bao gồm unit test công thức điểm đóng góp mục 7 (`0,6 × hoàn thành + 0,4 × tỷ trọng`, chặn tỷ trọng ≤ 1, ẩn điểm khi `< 3` việc) và luồng `cv_consent` + HITL `save_team_plan` / `report_task_done`.
+
+### Cách thử nhanh cục bộ trước khi có Backend `B1`–`B4`
+- Đặt `VITE_USE_MOCK=true` trong `.env` gốc rồi chạy `cd frontend; npm run dev` để trải nghiệm trọn vẹn luồng `Teammate` qua `mockAgentApi`.
+- Khi `VITE_USE_MOCK=false`, `frontend/src/api/realApi.ts` đã nối sẵn đủ 7 endpoint mục 6 (`POST /teams`, `GET /teams/{id}`, `POST /teams/{id}/members`, `PUT /teams/{id}/members/me/consent`, `POST /teams/{id}/members/{user_id}/cv`, `POST /teams/{id}/messages`, `POST /teams/{id}/submit`). Nhờ Codex triển khai `B1`–`B4` và bổ sung các biến mục 9 vào `.env` / `.env.example`.
+
+### Ghi chú rủi ro & giảm thiểu (Mục 7 `TEAM_WORKSPACE_FEATURE.md`)
+- **Rủi ro**: Chủ nhóm có thể báo hoặc duyệt thiên vị khi chấm tiến độ/đóng góp.
+- **Giảm thiểu đã áp dụng**: Từng thành viên tự duyệt phần đóng góp của mình trước khi đưa vào hồ sơ (HITL `add_contribution_to_profile`); mọi điểm đóng góp trên hồ sơ và portfolio đều gắn rõ nhãn nguồn **`Nhóm xác nhận`** kèm cơ sở số việc và tên cuộc thi (không gọi là "trình độ" hay "năng lực đã xác minh độc lập").
 
 ## Codex · Team Workspace · 18/12/2026
 
