@@ -821,6 +821,7 @@ export function App() {
       setActiveTeam(updated);
     } catch (err) {
       setTeamError(err instanceof Error ? err.message : 'Không thể đánh dấu đã nộp bài.');
+      throw err;
     } finally {
       setTeamBusy(false);
     }
@@ -1261,6 +1262,7 @@ export function App() {
                 pendingMessage={teamPendingMessage}
                 streamStatusText={teamStreamStatus}
                 error={teamError}
+                onClearError={() => setTeamError(null)}
                 onJoinQueue={handleJoinTeamQueue}
                 onCancelQueue={handleCancelTeamQueue}
                 onRespondQueue={handleRespondTeamQueue}

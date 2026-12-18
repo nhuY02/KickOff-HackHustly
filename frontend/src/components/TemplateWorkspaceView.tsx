@@ -43,6 +43,7 @@ interface TemplateWorkspaceViewProps {
   pendingMessage?: string | null;
   streamStatusText?: string | null;
   error: string | null;
+  onClearError?: () => void;
   onJoinQueue?: (contestId: string) => Promise<void>;
   onCancelQueue?: () => Promise<void>;
   onRespondQueue?: (matchId: string, accept: boolean) => Promise<void>;
@@ -120,6 +121,7 @@ export function TemplateWorkspaceView({
   pendingMessage,
   streamStatusText,
   error,
+  onClearError,
   onJoinQueue,
   onCancelQueue,
   onRespondQueue,
@@ -616,17 +618,18 @@ export function TemplateWorkspaceView({
             }}
           >
             <span>{error || localError}</span>
-            {localError ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '0.15rem', flexShrink: 0 }}
-                aria-label="Đóng thông báo lỗi"
-                onClick={() => setLocalError(null)}
-              >
-                <X size={14} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: '0.15rem', flexShrink: 0 }}
+              aria-label="Đóng thông báo lỗi"
+              onClick={() => {
+                setLocalError(null);
+                onClearError?.();
+              }}
+            >
+              <X size={14} />
+            </button>
           </div>
         ) : null}
       </section>
