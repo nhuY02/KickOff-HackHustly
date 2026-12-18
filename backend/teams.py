@@ -210,6 +210,13 @@ class WorkspaceTeam:
         return [a for a in self.state["approvals"].values()
                 if not a["executed"] and a["expires_ts"] > time()]
 
+    def backlog(self):
+        # Pending is a projection. A rejected/expired proposal leaves the
+        # approved version untouched, with nothing to roll back.
+        pending_ids = {a["payload"]["task_id"] for a in self.active() if a["tool"] == "report_task_done"}
+        return [dict(t, status="pending_done") if t["id"] in pending_ids else t
+                for t in self.plan["tasks"]] if self.plan else []
+
     def view(self):
         plan = self.plan
         return dict(
@@ -221,7 +228,7 @@ class WorkspaceTeam:
                           invite_status="accepted" if m.session_digest else "pending")
                      for u, m in self.members.items()],
             plan={k: v for k, v in plan.items() if k != "tasks"} if plan else None,
-            tasks=plan["tasks"] if plan else [], analysis=self.analysis(self.state["analyzed"]),
+            tasks=self.backlog(), analysis=self.analysis(self.state["analyzed"]),
             contributions=list(self.state["contributions"].values()),
             pending_approvals=[approval_card(a) for a in self.active()
                                if self.actor in a["payload"]["reviewers"]])

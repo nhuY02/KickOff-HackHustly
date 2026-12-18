@@ -767,15 +767,21 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
     started = time()
     total_tokens = 0
 
-    team_run = False
-    schemas = [s for s in TOOL_SCHEMAS if team or s["function"]["name"] not in team_tools.TOOLS]
+    progress = team is not None and team.progress is not None
+    team_run = progress
+    if progress:
+        run_id = f"tr-{team.team.id}-{uid()}"
+        schemas = [s for s in team_tools.SCHEMAS if s["function"]["name"] in ("get_team", "report_task_done")]
+    else:
+        schemas = [s for s in TOOL_SCHEMAS if s["function"]["name"] != "report_task_done"
+                   and (team or s["function"]["name"] not in team_tools.TOOLS)]
     prompt = SYSTEM_PROMPT
     if team:
         prompt += ("\nKhi người dùng hỏi về nhóm thi, chỉ dùng công cụ nhóm. "
                    "Phân tích thành viên bằng analyze_member. Khi lập kế hoạch phân công, "
                    "trình bản nháp bằng save_team_plan với đúng plan_id trả về. "
                    "Không tự xác nhận thao tác, nhận định cá nhân hay tự tính điểm.")
-    history = state.get("chat_history", [])[-6:]
+    history = [] if progress else state.get("chat_history", [])[-6:]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": prompt},
         *history,
@@ -791,6 +797,9 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
                 total_tokens += turn.tokens
 
             if not turn.calls:
+                if progress:
+                    cards.append({"type": "text", "text": team_tools.CLARIFY})
+                    break
                 if turn.content.strip():
                     assistant_reply = turn.content.strip()
                     cards.insert(0, {"type": "text", "text": assistant_reply})

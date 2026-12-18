@@ -59,6 +59,10 @@ class TeamConsent(Input):
     cv_consent: bool
 
 
+class TeamMessage(Input):
+    text: Text = Field(min_length=1)
+
+
 class AgentApprovalDecision(Input):
     decision: Literal["approve", "reject"]
     edited: dict | list | str | None = None

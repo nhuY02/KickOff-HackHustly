@@ -482,6 +482,15 @@ def team_upload_cv(user_id: str, file: UploadFile, ctx: TeamContext):
     ctx.upload(PROFILE_ALIAS.get(user_id, user_id), file)
 
 
+@app.post("/api/teams/{team_id}/messages")
+def team_message(body: inputs.TeamMessage, ctx: TeamContext):
+    if ctx.team.status != "working":
+        raise HTTPException(409, "Chỉ báo tiến độ khi nhóm có kế hoạch đang thực hiện.")
+    ctx.progress = body.text
+    return agent.run_agent("Đối chiếu cập nhật vừa gửi trong ô tiến độ với việc được giao cho tôi.",
+                           ctx.owner.state, [], team=ctx)
+
+
 if __name__ == "__main__":
     import uvicorn
 

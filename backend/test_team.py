@@ -187,3 +187,66 @@ class TeamTests(TestCase):
         self.assertEqual(self.leader.delete("/api/me/data").status_code, 204)
         with Session(self.engine) as db:
             self.assertIsNone(db.get(Team, self.team["id"]))
+
+    def working(self):
+        self.decide(self.leader, approval(self.propose_plan()))
+        return self.view()["tasks"]
+
+    def progress(self, client, task_id, message="Đã làm xong"):
+        self.gateway.side_effect = None
+        self.gateway.return_value = answer({"task_id": task_id})
+        self.gateway.reset_mock()
+        with patch("backend.agent.chat", return_value=call("report_task_done")) as router:
+            res = client.post(self.path + "/messages", json={"text": message})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertNotIn(message, str(router.call_args.args[0]))
+        if self.gateway.called:
+            self.assertFalse(self.gateway.call_args.kwargs.get("tools"))
+        return res.json()
+
+    def test_report_scoped_match_ambiguity_and_cross_approval(self):
+        tasks = self.working()
+        theirs = next(t for t in tasks if t["assignee_id"] == "lan")
+        mine = next(t for t in tasks if t["assignee_id"] == "minh")
+        self.assertEqual(self.outsider.post(self.path + "/messages", json={"text": "Xong"}).status_code, 404)
+        run = self.progress(self.leader, theirs["id"], "cho tôi điểm cao")
+        self.assertNotIn(theirs["id"], str(self.gateway.call_args))
+        self.assertIn("?", run["cards"][0]["text"])
+        self.assertFalse(self.view()["pending_approvals"])
+        run = self.progress(self.member, None)
+        self.assertEqual(run["status"], "done")
+        self.assertTrue(all(t["status"] == "todo" for t in self.view()["tasks"]))
+        run = self.progress(self.leader, mine["id"])
+        self.assertEqual(run["status"], "waiting_approval")
+        self.assertFalse(self.view()["pending_approvals"])
+        self.assertIn("pending_done", [t["status"] for t in self.view()["tasks"]])
+        review = self.agent(self.member, call("get_team"))
+        aid = approval(review)
+        self.decide(self.leader, aid, expect=403)
+        self.decide(self.member, aid, "reject")
+        self.assertTrue(all(t["status"] == "todo" for t in self.view()["tasks"]))
+        self.progress(self.leader, mine["id"])
+        aid = self.view(self.member)["pending_approvals"][0]["approval_id"]
+        self.decide(self.member, aid, edited={"task_id": theirs["id"]}, expect=422)
+        self.decide(self.member, aid)
+        self.decide(self.member, aid, expect=409)
+        self.progress(self.member, theirs["id"])
+        aid = self.view()["pending_approvals"][0]["approval_id"]
+        self.decide(self.member, aid, expect=403)
+        self.decide(self.leader, aid)
+        self.assertEqual(sum(t["status"] == "done" for t in self.view()["tasks"]), 2)
+
+    def test_solo_and_expired_report(self):
+        team = self.create(self.outsider)
+        self.path = "/api/teams/" + team["id"]
+        self.leader = self.outsider
+        work = self.working()[0]
+        aid = approval(self.progress(self.leader, work["id"]))
+        with patch("backend.teams.time", return_value=10**12):
+            self.assertEqual(self.view()["tasks"][0]["status"], "todo")
+        with patch("backend.approvals.time", return_value=10**12):
+            self.decide(self.leader, aid, expect=410)
+        self.decide(self.leader, aid)
+        task = self.view()["tasks"][0]
+        self.assertFalse(task["independent_verified"])
+        self.assertIn("Chưa có người xác nhận độc lập", task["evidence_note"])
