@@ -232,7 +232,11 @@ def edit_note(edited):
 
 CLARIFY = "Bạn vừa hoàn thành việc nào? Hãy ghi rõ mã ID (ví dụ: T1) hoặc tên việc được giao cho bạn trong bảng công việc."
 SOLO = contributions.SOLO
-_TASK_ID_PATTERN = re.compile(r"(?<![A-Za-z0-9])#?(T\d+)(?![A-Za-z0-9])", re.IGNORECASE)
+_TASK_ID_PATTERN = re.compile(r"(?<![A-Za-z0-9])#?T(\d+)(?![A-Za-z0-9])", re.IGNORECASE)
+_TASK_LIST_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9])#?T(\d+)((?:\s*(?:,|;|và|&|\-|\–|đến|tới|to)\s*#?T?\d+)*)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
 _STOPWORDS = {
     "tôi", "toi", "mình", "minh", "em", "anh", "chị", "chi", "bạn", "ban",
     "đã", "da", "làm", "lam", "xong", "hoàn", "hoan", "thành", "thanh",
@@ -245,11 +249,35 @@ _STOPWORDS = {
 
 
 def extract_task_ids(text: str | None) -> list[str]:
+    """Extract single or batch task IDs: 'T1', 'T1, T2, T3', 'T1,2,3,4,5,6', 'T1-T6', 'T1 đến T4'."""
     found: list[str] = []
-    for match in _TASK_ID_PATTERN.findall(text or ""):
-        code = match.upper()
-        if code not in found:
-            found.append(code)
+
+    def add(num: int) -> None:
+        if 1 <= num <= 99:
+            code = f"T{num}"
+            if code not in found:
+                found.append(code)
+
+    raw = text or ""
+    for m in _TASK_LIST_PATTERN.finditer(raw):
+        first = int(m.group(1))
+        add(first)
+        tail = m.group(2) or ""
+        if tail:
+            prev = first
+            for seg in re.finditer(r"(,|;|và|&|\-|\–|đến|tới|to)\s*#?T?(\d+)", tail, re.IGNORECASE):
+                sep = seg.group(1).lower()
+                nxt = int(seg.group(2))
+                if sep in ("-", "–", "đến", "tới", "to") and nxt >= prev and (nxt - prev) <= 20:
+                    for n in range(prev, nxt + 1):
+                        add(n)
+                else:
+                    add(nxt)
+                prev = nxt
+
+    if not found:
+        for num_str in _TASK_ID_PATTERN.findall(raw):
+            add(int(num_str))
     return found
 
 
@@ -300,13 +328,66 @@ def report(ctx, run_id, cards):
     mentioned_ids = extract_task_ids(ctx.progress)
 
     if len(mentioned_ids) > 1:
-        cards.append(dict(
-            type="text",
-            text="Bạn đang nhắc nhiều mã đầu việc cùng lúc ("
-                 + ", ".join(mentioned_ids)
-                 + "). Hãy nhắn từng mã đầu việc một (ví dụ: \"Tôi đã xong T1\") để mình tích chính xác nhé.",
-        ))
-        return {}, "Cần báo từng đầu việc một.", "done"
+        reviewers = [u for u, m in ctx.members.items() if u != ctx.actor and m.session_digest]
+        solo = len(ctx.members) == 1
+        if solo:
+            reviewers = [ctx.actor]
+        if not reviewers:
+            raise HTTPException(409, "Cần một thành viên khác xác nhận.")
+        actor_prof = ctx.db.get(DemoProfile, ctx.actor)
+        actor_name = actor_prof.name if actor_prof else ctx.actor
+        ticked_labels: list[str] = []
+        skipped_notes: list[str] = []
+        for req_code in mentioned_ids:
+            hit = by_code.get(req_code)
+            if not hit:
+                skipped_notes.append(f"{req_code} (không tồn tại)")
+                continue
+            c_code, target = hit
+            if target["status"] == "done":
+                skipped_notes.append(f"{c_code} (đã hoàn thành)")
+                continue
+            if target["status"] == "pending_done":
+                skipped_notes.append(f"{c_code} (đang chờ duyệt)")
+                continue
+            takeover = target["assignee_id"] != ctx.actor
+            old_prof = ctx.db.get(DemoProfile, target["assignee_id"]) if takeover else None
+            old_name = old_prof.name if old_prof else target["assignee_id"]
+            if takeover:
+                reason = (
+                    f"{actor_name} báo đã làm thay và hoàn thành đầu việc [{c_code}] “{target['title']}” "
+                    f"(ban đầu giao cho {old_name}). Xác nhận để chuyển người thực hiện sang {actor_name} và tính điểm đóng góp."
+                )
+            else:
+                reason = f"Xác nhận hoàn thành đầu việc [{c_code}] “{target['title']}” trên bảng công việc để cộng điểm đóng góp."
+            if solo:
+                reason += " " + SOLO + "."
+            after_task = dict(
+                target,
+                assignee_id=ctx.actor if takeover else target["assignee_id"],
+                status="done",
+                independent_verified=not solo,
+            )
+            proposal = ctx.propose(
+                run_id, "report_task_done", deepcopy(target), after_task, reason,
+                reviewers, task_id=target["id"], plan_id=ctx.plan["id"], takeover=takeover,
+            )
+            if solo:
+                cards.append(proposal)
+            ticked_labels.append(f"**[{c_code}] {target['title']}**")
+
+        if not ticked_labels:
+            cards.append(dict(
+                type="text",
+                text="Không có đầu việc nào mới để tích (" + "; ".join(skipped_notes) + ").",
+            ))
+            return {}, "Không có đầu việc mới để tích.", "done"
+        if not solo:
+            msg = f"Mình đã tích tạm **{len(ticked_labels)} đầu việc**: " + ", ".join(ticked_labels) + " trên bảng công việc và gửi cho đồng đội kiểm tra xác nhận."
+            if skipped_notes:
+                msg += " (Bỏ qua: " + "; ".join(skipped_notes) + ")."
+            cards.append(dict(type="text", text=msg))
+        return {"pending": True, "count": len(ticked_labels)}, f"Đã đề xuất xác nhận {len(ticked_labels)} đầu việc.", "waiting_approval"
 
     if len(mentioned_ids) == 1:
         req_code = mentioned_ids[0]
