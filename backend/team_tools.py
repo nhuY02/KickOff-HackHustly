@@ -310,6 +310,23 @@ class Match(Input):
     candidates: list[Code] = Field(default_factory=list)
 
 
+def _progress_reviewers(ctx: WorkspaceTeam) -> tuple[list[str], bool, str]:
+    """Return (reviewer_ids, is_solo, reviewer_label).
+    - Regular member reports -> ONLY the Team Leader approves (tracks everyone's progress).
+    - Team Leader reports their own work -> teammates cross-verify (prevents self-approval).
+    - Solo team -> self.
+    """
+    solo = len(ctx.members) == 1
+    if solo:
+        return [ctx.actor], True, "bạn"
+    if not ctx.leader:
+        leaders = [u for u, m in ctx.members.items() if m.role == "leader" and m.session_digest]
+        if leaders:
+            return leaders, False, "Trưởng nhóm"
+    others = [u for u, m in ctx.members.items() if u != ctx.actor and m.session_digest]
+    return others, False, "đồng đội xác nhận chéo"
+
+
 def report(ctx, run_id, cards):
     if ctx.team.status in ("submitted", "finalized"):
         raise HTTPException(409, "Nhóm đã nộp bài rồi nên không thể tích hoàn thành thêm đầu việc nữa.")
@@ -328,12 +345,9 @@ def report(ctx, run_id, cards):
     mentioned_ids = extract_task_ids(ctx.progress)
 
     if len(mentioned_ids) > 1:
-        reviewers = [u for u, m in ctx.members.items() if u != ctx.actor and m.session_digest]
-        solo = len(ctx.members) == 1
-        if solo:
-            reviewers = [ctx.actor]
+        reviewers, solo, reviewer_label = _progress_reviewers(ctx)
         if not reviewers:
-            raise HTTPException(409, "Cần một thành viên khác xác nhận.")
+            raise HTTPException(409, "Cần Trưởng nhóm hoặc thành viên khác xác nhận.")
         actor_prof = ctx.db.get(DemoProfile, ctx.actor)
         actor_name = actor_prof.name if actor_prof else ctx.actor
         ticked_labels: list[str] = []
@@ -383,7 +397,7 @@ def report(ctx, run_id, cards):
             ))
             return {}, "Không có đầu việc mới để tích.", "done"
         if not solo:
-            msg = f"Mình đã tích tạm **{len(ticked_labels)} đầu việc**: " + ", ".join(ticked_labels) + " trên bảng công việc và gửi cho đồng đội kiểm tra xác nhận."
+            msg = f"Mình đã tích tạm **{len(ticked_labels)} đầu việc**: " + ", ".join(ticked_labels) + f" trên bảng công việc và gửi cho **{reviewer_label}** kiểm tra xác nhận."
             if skipped_notes:
                 msg += " (Bỏ qua: " + "; ".join(skipped_notes) + ")."
             cards.append(dict(type="text", text=msg))
@@ -494,12 +508,9 @@ def report(ctx, run_id, cards):
     actor_prof = ctx.db.get(DemoProfile, ctx.actor)
     actor_name = actor_prof.name if actor_prof else ctx.actor
 
-    reviewers = [u for u, m in ctx.members.items() if u != ctx.actor and m.session_digest]
-    solo = len(ctx.members) == 1
-    if solo:
-        reviewers = [ctx.actor]
+    reviewers, solo, reviewer_label = _progress_reviewers(ctx)
     if not reviewers:
-        raise HTTPException(409, "Cần một thành viên khác xác nhận.")
+        raise HTTPException(409, "Cần Trưởng nhóm hoặc thành viên khác xác nhận.")
     if takeover:
         reason = (
             f"{actor_name} báo đã làm thay và hoàn thành đầu việc [{matched_code}] “{task['title']}” "
@@ -524,10 +535,10 @@ def report(ctx, run_id, cards):
         cards.append(dict(
             type="text",
             text=f"Mình đã ghi nhận bạn làm thay và tích tạm đầu việc **[{matched_code}] {task['title']}** "
-                 f"(ban đầu giao cho **{old_assignee_name}**) trên bảng công việc, đồng thời gửi cho đồng đội xác nhận để chuyển điểm đóng góp cho bạn!",
+                 f"(ban đầu giao cho **{old_assignee_name}**) trên bảng công việc, đồng thời gửi cho **{reviewer_label}** xác nhận để chuyển điểm đóng góp cho bạn!",
         ))
     else:
-        cards.append(dict(type="text", text=f"Mình đã tích tạm đầu việc **[{matched_code}] {task['title']}** trên bảng công việc và gửi cho đồng đội kiểm tra xác nhận trước khi chốt hoàn thành."))
+        cards.append(dict(type="text", text=f"Mình đã tích tạm đầu việc **[{matched_code}] {task['title']}** trên bảng công việc và gửi cho **{reviewer_label}** kiểm tra xác nhận trước khi chốt hoàn thành."))
     return {"pending": True}, "Đã đề xuất xác nhận tiến độ.", "waiting_approval"
 
 
