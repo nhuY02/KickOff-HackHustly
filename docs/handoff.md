@@ -41,3 +41,43 @@ B1–B7 đã triển khai. B8 đã có phiên, phân quyền, giới hạn, tíc
 - B0 đã rà lại backend và 28 trang QA. Giữ bộ tính điểm, Information Gain, trích kỹ năng, đối chiếu nguồn, kiểm tra tác giả GitHub, session và các chốt bảo mật C2/C6. Các API cũ sửa kỹ năng, ghi sự kiện, duyệt trực tiếp bản nháp không phù hợp HITL mới. Không nối các nút duyệt mới vào API ghi cũ.
 - B1 thêm bảng hustly_profiles và ba hồ sơ giả lập it, marketing, newbie. Domain và skillset là tự khai. Không suy năm học từ ngày sinh. Giữ 8 cuộc thi, từ điển kỹ năng, seed theo ID. Cấu hình local cũ được bảo toàn. Thêm MAX_AGENT_STEPS và APPROVAL_TTL_MINUTES.
 - B1b dùng OpenAI SDK, endpoint Vilao lấy từ môi trường. Mã kiểm tra ngẫu nhiên chỉ sinh sau khi nhận tool_calls. Lần đầu chưa xác nhận được tool_calls (ModelFormatError). Không coi kết quả mô phỏng là đã đạt B1b.
+
+## Codex · Team Workspace · 18/12/2026
+
+### Backend B1–B4 trên feat/team-backend
+
+- Dùng lại cookie phiên, bộ giới hạn tần suất, lỗi JSON, từ điển kỹ năng, bộ đọc CV, commit GitHub đã kiểm tra tác giả và cổng LLM có Model Armor. Các công cụ nhóm dùng chung vòng lặp agent, thẻ duyệt, hạn duyệt và API quyết định.
+- Thêm bảng `teams`, `team_members` qua `backend.seed`. Kế hoạch từng phiên bản, báo cáo, đề xuất và đóng góp nằm trong JSON của nhóm. PostgreSQL khóa dòng nhóm khi ghi. Từ chối hoặc hết hạn giữ nguyên dữ liệu đã duyệt. `DELETE /api/me/data` xóa phần của người dùng trong nhóm. Nếu chủ nhóm rời phiên, quyền được chuyển cho thành viên còn phiên. Nhóm hết thành viên được xóa.
+- Đã nối cả 7 endpoint ở mục 6. Đặt `TEAM_FEATURE_ENABLED=false` để tắt backend nhóm. Giao diện đang đọc cờ riêng `VITE_TEAM_FEATURE_ENABLED`. Tên tab lấy từ `VITE_TEAM_TAB_LABEL`. Dùng `VITE_USE_MOCK=false` để thử backend.
+- Đã đăng ký `get_team`, `analyze_member`, `draft_team_plan`, `save_team_plan`, `report_task_done`, `propose_contribution` và `add_contribution_to_profile`. Yêu cầu thông thường đi qua `POST /api/agent/runs` với trường `message`. Khi có nhiều nhóm, ghi đúng tên nhóm hoặc ID trong yêu cầu. LLM chọn công cụ. Lượt lập kế hoạch và lượt đối chiếu tin nhắn không có quyền gọi công cụ.
+
+### Cách thử và các điểm cần Antigravity nối
+
+1. Mở hai trình duyệt hoặc hai cửa sổ có cookie riêng, đăng nhập hai hồ sơ khác nhau trước khi mời. Chủ nhóm bấm **Ghép nhóm**. Thành viên được mời mở cùng cuộc thi bằng `POST /api/teams` với cùng `contest_id` để lấy lại đúng nhóm. Đổi hồ sơ trong cùng trình duyệt hủy phiên trước.
+2. Danh sách mời hiện dùng `it`, `marketing`, `newbie`. API chấp nhận các bí danh này và trả ID khớp `profile.id` là `minh`, `lan`, `newbie`. Khi lọc danh sách mời cần quy đổi bí danh. Nếu người nhận chưa đăng nhập, lời mời ở trạng thái `pending`. Chủ nhóm mời lại sau khi họ đăng nhập. Nếu có nhiều phiên cùng hồ sơ, dùng `team_invite_id` từ `GET /api/me/profile` của người nhận trong trường `user_id`. Cần thêm ô nhập mã và nút mời lại cho giao diện.
+3. Mỗi người tự bật quyền đọc CV trong nhóm. Khi chưa đồng ý, backend chặn cả tải lên lẫn phân tích. Chỉ dùng CV giả lập. Có thể dùng hồ sơ mẫu khi chưa tải tệp. Phân tích cá nhân chỉ hiện cho chính người đó và chủ nhóm. GitHub dùng dữ liệu đã nhập với quyền riêng. Sau khi thu hồi, làm mới nhóm và xóa thẻ phân tích cũ trên giao diện.
+4. Nhờ agent phân tích, lập kế hoạch. Duyệt `save_team_plan` để tạo phiên bản mới. Nếu sửa phân công, gửi `edited.tasks` gồm tiêu đề, mô tả, người phụ trách, mã kỹ năng và trọng số như bản nháp. Backend tự tạo ID và trạng thái. Sau mỗi yêu cầu nhóm cần đọc lại Team để cập nhật phân tích và backlog.
+5. Chỉ ô tiến độ gửi `POST /api/teams/{id}/messages`. Công cụ chỉ xét việc của người gửi. Chủ nhóm duyệt việc thành viên. Việc của chủ nhóm cần người khác duyệt. Nhóm một người có nhãn **Chưa có người xác nhận độc lập**.
+6. **Duyệt khác phiên**. Đọc `Team.pending_approvals` từ `GET /api/teams/{id}` và hiển thị bằng `ApprovalCardView` trong phiên có quyền duyệt. Hiện giao diện chỉ hiển thị thẻ từ lượt chạy cục bộ. Có thể nhờ agent xem đề xuất đang chờ của nhóm qua `get_team`. Dùng lại `POST /api/agent/approvals/{approval_id}`. Đọc lại nhóm sau quyết định. Trạng thái `pending_done` tự biến mất khi từ chối hoặc quá hạn.
+7. Sau khi xử lý các báo cáo chờ duyệt, chủ nhóm nộp liên kết HTTP(S) rồi đề xuất đóng góp. Mỗi người tự xác nhận phần mình. Chỉ sau lần duyệt `add_contribution_to_profile` tiếp theo, bản ghi mới xuất hiện trong `contributions` của hồ sơ và portfolio. `portfolio.items` vẫn chỉ chứa case study. Điểm và số việc không thể sửa bằng `edited`.
+8. Mức 4 đã có phía backend. Có thể thêm ô đồng ý mặc định tắt khi duyệt đưa lên hồ sơ. Gửi `edited.share_in_matching=true` nếu chính người dùng chọn. Khi đó `contribution_summary` chỉ gồm số việc, số cuộc thi và nhãn nguồn. Có trong phản hồi ghép đội và dữ liệu thành viên khi nhóm đang hình thành. Không dùng thông tin này để xếp hạng hoặc loại người.
+
+### Cách tính và rủi ro
+
+Ngưỡng mặc định là 3 việc đã được duyệt hoàn thành của cả nhóm trong phiên bản kế hoạch hiện hành. Dưới ngưỡng trả `score=null` và **Chưa đủ dữ liệu**. Cơ sở trên hồ sơ là số việc cá nhân hoàn thành trên số được giao và số cuộc thi. Hai trọng số 0,6 và 0,4 là đề xuất chưa kiểm chứng.
+
+Chủ nhóm có thể báo hoặc duyệt thiên vị. Từng thành viên được duyệt hoặc từ chối phần của mình trước khi đưa vào hồ sơ. Nhãn **Nhóm xác nhận** cho biết đây là bằng chứng do nhóm xác nhận, chưa được xác minh độc lập.
+
+### Kiểm thử cục bộ
+
+Chạy từ thư mục gốc bằng PowerShell. Bộ kiểm thử thay phản hồi Vilao bằng dữ liệu giả lập. Lệnh PostgreSQL tạo schema tạm riêng trên máy cục bộ, xóa schema đó sau từng ca.
+
+```powershell
+backend\.venv\Scripts\python.exe -m unittest discover -s backend
+$env:TEAM_TEST_POSTGRES = "1"
+backend\.venv\Scripts\python.exe -m unittest backend.test_team
+Remove-Item Env:TEAM_TEST_POSTGRES
+docker compose up -d --build --wait api
+```
+
+Đã qua 51 kiểm thử trong thư mục làm việc và chạy lại 11 kiểm thử nhóm với PostgreSQL. Hai người duyệt đồng thời nhận một 200 và một 409. Đã thử trực tiếp với Docker ở cổng 8000 bằng ba phiên tạm, kiểm tra quyền truy cập, cấp và thu hồi quyền CV, xóa phiên và các đường dẫn tài liệu API. Chưa gọi Vilao thật cho tính năng này, chưa kiểm tra giao diện đa phiên và chưa deploy công khai.
