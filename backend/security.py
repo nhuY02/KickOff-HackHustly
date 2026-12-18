@@ -58,10 +58,12 @@ async def guard(request, call_next):
             response = error(429, f"Quá nhiều yêu cầu. Thử lại sau {wait} giây.")
             response.headers["Retry-After"] = str(wait)
             return response
-        if request.url.path.startswith("/api/me/") and not request.cookies.get(COOKIE):
+        if request.url.path.startswith(("/api/me/", "/api/teams/")) and not request.cookies.get(COOKIE):
             return error(401, "Cần đăng nhập.")
         size = request.headers.get("content-length", "0")
-        limit = 2_100_000 if request.url.path == "/api/me/cv" else 160_000
+        path = request.url.path
+        cv = path == "/api/me/cv" or (path.startswith("/api/teams/") and path.endswith("/cv"))
+        limit = 2_100_000 if cv else 160_000
         if not size.isascii() or not size.isdigit() or len(size) > 9 or int(size) > limit:
             return error(413, "Yêu cầu quá lớn.")
         if request.headers.get("transfer-encoding"):

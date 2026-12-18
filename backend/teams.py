@@ -1,0 +1,272 @@
+"""Session-bound membership, consent and the shared workspace transaction."""
+from copy import deepcopy
+from time import time
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
+
+from backend.approvals import approval_card, create_approval
+from backend.db import Competition, DemoProfile, Team, TeamMember, Workspace, settings
+from backend.evidence import extract, initial_skills, read_cv, uid
+from backend.scoring import LABELS
+
+
+def enabled():
+    if not settings.team_feature_enabled:
+        raise HTTPException(404, "Tính năng nhóm đang tắt.")
+
+
+def memberships(db, owner):
+    return db.scalars(select(Team).join(TeamMember).where(
+        TeamMember.session_digest == owner.digest, TeamMember.user_id == owner.state["user"]["id"]
+    ).order_by(Team.id)).all()
+
+
+def for_agent(db, owner, message):
+    if not settings.team_feature_enabled:
+        return None
+    choices = memberships(db, owner)
+    if len(choices) > 1:
+        choices = [t for t in choices if t.name.casefold() in message.casefold() or t.id in message]
+    return WorkspaceTeam(db, owner, choices[0].id) if len(choices) == 1 else None
+
+
+def create(db, owner, contest):
+    enabled()
+    for team in memberships(db, owner):
+        if team.contest_id == contest.id:
+            return WorkspaceTeam(db, owner, team.id)
+    team = Team(id=uid(), name=f"Nhóm {contest.title}", contest_id=contest.id, status="forming",
+                state=dict(plans=[], drafts={}, approvals={}, runs={}, analyzed=[], contributions={}))
+    db.add(team)
+    db.flush()
+    db.add(TeamMember(team_id=team.id, user_id=owner.state["user"]["id"], role="leader",
+                      contest_id=contest.id, session_digest=owner.digest))
+    db.flush()
+    return WorkspaceTeam(db, owner, team.id)
+
+
+class WorkspaceTeam:
+    def __init__(self, db, owner, team_id, *, lock=True):
+        self.db, self.owner = db, owner
+        self.actor = owner.state["user"]["id"]
+        query = select(Team).join(TeamMember).where(
+            Team.id == team_id, TeamMember.session_digest == owner.digest,
+            TeamMember.user_id == self.actor)
+        if lock:
+            query = query.with_for_update(of=Team).execution_options(populate_existing=True)
+        self.team = db.scalar(query)
+        if not self.team:
+            raise HTTPException(404, "Không tìm thấy nhóm của bạn.")
+        self.state = self.team.state
+        self.contest = db.get(Competition, self.team.contest_id)
+        self.members = {m.user_id: m for m in db.scalars(select(TeamMember).where(
+            TeamMember.team_id == team_id).order_by(TeamMember.user_id))}
+        self.tokens = 0
+        self.progress = None
+
+    @property
+    def leader(self):
+        return self.members[self.actor].role == "leader"
+
+    def require_leader(self):
+        if not self.leader:
+            raise HTTPException(403, "Chỉ chủ nhóm được thực hiện thao tác này.")
+
+    def changed(self):
+        flag_modified(self.team, "state")
+
+    @property
+    def plan(self):
+        return self.state["plans"][-1] if self.state["plans"] else None
+
+    def invite(self, target):
+        self.require_leader()
+        if self.team.status != "forming":
+            raise HTTPException(409, "Chỉ mời thành viên khi nhóm đang hình thành.")
+        # Public demo profile IDs are not credentials. Bind only a unique live
+        # session, or use the invitation identifier supplied by its owner.
+        profile = self.db.get(DemoProfile, target)
+        lookup = (Workspace.state["user"]["id"].as_string() == target if profile else
+                  Workspace.state["team_invite_id"].as_string() == target)
+        sessions = self.db.scalars(select(Workspace).where(Workspace.expires > time(), lookup).limit(2)).all()
+        if len(sessions) > 1:
+            raise HTTPException(409, "Nhiều phiên đang mở. Hãy mời bằng team_invite_id của thành viên.")
+        if not profile and not sessions:
+            raise HTTPException(404, "Không tìm thấy thành viên.")
+        session = sessions[0] if sessions else None
+        user = session.state["user"]["id"] if session else profile.id
+        member = self.members.get(user)
+        if member and member.session_digest:
+            raise HTTPException(409, "Thành viên đã ở trong nhóm.")
+        if session and any(t.contest_id == self.team.contest_id for t in memberships(self.db, session)):
+            raise HTTPException(409, "Thành viên đã có nhóm ở cuộc thi này.")
+        if not member:
+            if len(self.members) >= settings.team_max_members:
+                raise HTTPException(409, f"Nhóm có tối đa {settings.team_max_members} thành viên.")
+            member = TeamMember(team_id=self.team.id, user_id=user, role="member",
+                                contest_id=self.team.contest_id)
+            self.db.add(member)
+            self.members[user] = member
+        member.session_digest = session.digest if session else None
+        self.db.flush()
+        self.invalidate_drafts()
+
+    def invalidate_drafts(self):
+        self.state["drafts"].clear()
+        self.changed()
+
+    def forget_analysis(self, user):
+        self.state["analyzed"] = [u for u in self.state["analyzed"] if u != user]
+        for run in self.state["runs"].values():
+            run["cards"] = [c for c in run["cards"] if c["type"] != "team_analysis"]
+        self.invalidate_drafts()
+
+    def consent(self, value):
+        member = self.members[self.actor]
+        member.cv_consent = value
+        if not value:
+            member.cv_skills = None
+            self.forget_analysis(self.actor)
+
+    def upload(self, user, file):
+        self.require_leader()
+        member = self.members.get(user)
+        if not member:
+            raise HTTPException(404, "Không tìm thấy thành viên.")
+        if not member.cv_consent:
+            raise HTTPException(403, "Thành viên chưa đồng ý đọc CV trong nhóm.")
+        # Keep only skill evidence. Never put the file or raw text in a prompt.
+        skills = deepcopy(initial_skills(self.db.get(DemoProfile, user)))
+        extract({"skills": skills}, read_cv(file), "self")
+        member.cv_skills = skills
+        self.forget_analysis(user)
+
+    def skills(self, member):
+        if not member.cv_consent:
+            raise HTTPException(403, "Thành viên chưa đồng ý đọc CV trong nhóm.")
+        person = self.db.get(Workspace, member.session_digest)
+        if not person or person.expires <= time():
+            raise HTTPException(403, "Phiên thành viên đã hết hạn.")
+        # The sample CV is isolated from private profile edits. Reuse only
+        # author-checked commits already imported with separate GitHub consent.
+        skills = deepcopy(initial_skills(self.db.get(DemoProfile, member.user_id)))
+        if member.cv_skills is not None:
+            skills.update(deepcopy(member.cv_skills))
+        if person.state.get("consent_flags", {}).get("read_github"):
+            for commits in person.state["repos"].values():
+                for commit in commits:
+                    extract({"skills": skills}, commit["quote"], "github")
+        return {k: v for k, v in skills.items() if v.get("status") == "yes" and v["evidence"]}
+
+    def analyze(self, target=None):
+        if target and target not in self.members:
+            raise HTTPException(404, "Không tìm thấy thành viên.")
+        if target and not self.leader and target != self.actor:
+            raise HTTPException(403, "Bạn chỉ được xem phân tích của chính mình.")
+        selected = [target] if target else [u for u, m in self.members.items()
+                                            if m.cv_consent and (self.leader or u == self.actor)]
+        if not selected:
+            raise HTTPException(403, "Chưa có thành viên nào đồng ý đọc CV trong phạm vi của bạn.")
+        for user in selected:
+            self.skills(self.members[user])
+            if user not in self.state["analyzed"]:
+                self.state["analyzed"].append(user)
+        self.changed()
+        return self.analysis(selected)
+
+    def analysis(self, selected):
+        people, covered = [], set()
+        for user in selected:
+            if user != self.actor and not self.leader:
+                continue
+            member = self.members[user]
+            if not member.cv_consent:
+                continue
+            skills = self.skills(member)
+            covered.update(skills)
+            people.append(dict(
+                user_id=user, name=self.db.get(DemoProfile, user).name,
+                strengths=[LABELS[k] for k in skills],
+                missing=[LABELS[k] for k in self.contest.required_skills if k not in skills],
+                evidence=[dict(quote=v["evidence"][0]["quote"], source=v["source"]) for v in skills.values()]))
+        if not people:
+            return None
+        card = dict(type="team_analysis", members=people)
+        if self.leader:
+            card["group"] = dict(strengths=[LABELS[k] for k in sorted(covered)],
+                                 missing=[LABELS[k] for k in self.contest.required_skills if k not in covered])
+        return card
+
+    def propose(self, run_id, tool, before, after, reason, reviewers, **payload):
+        card = create_approval(self.state, run_id, tool, before, after, reason,
+                               dict(actor=self.actor, reviewers=reviewers, **payload),
+                               prefix=f"ta-{self.team.id}")
+        self.changed()
+        return card
+
+    def active(self):
+        return [a for a in self.state["approvals"].values()
+                if not a["executed"] and a["expires_ts"] > time()]
+
+    def view(self):
+        plan = self.plan
+        return dict(
+            id=self.team.id, name=self.team.name, contest_id=self.contest.id,
+            contest_title=self.contest.title, status=self.team.status,
+            submission_link=self.team.submission_link,
+            members=[dict(user_id=u, name=self.db.get(DemoProfile, u).name, role=m.role,
+                          cv_consent=m.cv_consent, cv_uploaded=m.cv_skills is not None,
+                          invite_status="accepted" if m.session_digest else "pending")
+                     for u, m in self.members.items()],
+            plan={k: v for k, v in plan.items() if k != "tasks"} if plan else None,
+            tasks=plan["tasks"] if plan else [], analysis=self.analysis(self.state["analyzed"]),
+            contributions=list(self.state["contributions"].values()),
+            pending_approvals=[approval_card(a) for a in self.active()
+                               if self.actor in a["payload"]["reviewers"]])
+
+    def remember(self, run):
+        runs = self.state["runs"]
+        runs[run["id"]] = {**run, "author": self.actor}
+        while len(runs) > settings.team_max_runs:
+            del runs[next(iter(runs))]
+        self.changed()
+
+    def get_run(self, run_id):
+        run = self.state["runs"].get(run_id)
+        if not run or run["author"] != self.actor:
+            raise HTTPException(404, "Không tìm thấy phiên chạy Agent.")
+        return {k: v for k, v in run.items() if k != "author"}
+
+    def erase_member(self):
+        self.db.delete(self.members.pop(self.actor))
+        self.db.flush()
+        if not self.members:
+            self.db.delete(self.team)
+            return
+        if not any(m.role == "leader" for m in self.members.values()):
+            successor = next((m for m in self.members.values() if m.session_digest), None)
+            if not successor:
+                for m in self.members.values():
+                    self.db.delete(m)
+                self.db.flush()
+                self.db.delete(self.team)
+                return
+            successor.role = "leader"
+        self.forget_analysis(self.actor)
+        self.state["runs"].clear()
+        self.state["approvals"].clear()
+        self.state["contributions"].pop(self.actor, None)
+        for plan in self.state["plans"]:
+            plan["tasks"] = [t for t in plan["tasks"] if t["assignee_id"] != self.actor]
+            for task in plan["tasks"]:
+                if task.get("approved_by") == self.actor:
+                    task["approved_by"] = None
+                    task["independent_verified"] = False
+        self.changed()
+
+
+def erase_memberships(db, owner):
+    for team in memberships(db, owner):
+        WorkspaceTeam(db, owner, team.id).erase_member()

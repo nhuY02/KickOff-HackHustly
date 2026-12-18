@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import JSON, create_engine
+from sqlalchemy import JSON, ForeignKey, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +34,20 @@ class Settings(BaseSettings):
     model_armor_location: str = ""
     model_armor_input_template: str = ""
     model_armor_output_template: str = ""
+    team_feature_enabled: bool = True
+    team_max_members: int = Field(3, ge=1)
+    team_max_tasks: int = Field(30, ge=1)
+    team_max_task_weight: int = Field(100, ge=1)
+    team_max_runs: int = Field(100, ge=1)
+    contrib_w_completion: float = Field(0.6, ge=0, le=1)
+    contrib_w_share: float = Field(0.4, ge=0, le=1)
+    contrib_min_tasks: int = Field(3, ge=1)
+
+    @model_validator(mode="after")
+    def validate_weights(self):
+        if self.contrib_w_completion + self.contrib_w_share != 1:
+            raise ValueError("Tổng trọng số đóng góp phải bằng 1.")
+        return self
 
 
 settings = Settings()
@@ -84,3 +98,27 @@ class Workspace(Base):
     digest: Mapped[str] = mapped_column(primary_key=True)
     expires: Mapped[float] = mapped_column(index=True)
     state: Mapped[dict] = mapped_column(JSON)
+
+
+class Team(Base):
+    """One transaction lock for the versioned backlog, proposals and run snapshots."""
+
+    __tablename__ = "teams"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    contest_id: Mapped[str] = mapped_column(ForeignKey("competitions.id"))
+    name: Mapped[str]
+    status: Mapped[str]
+    submission_link: Mapped[str | None]
+    state: Mapped[dict] = mapped_column(JSON)
+
+
+class TeamMember(Base):
+    __tablename__ = "team_members"
+    __table_args__ = (UniqueConstraint("session_digest", "contest_id"),)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("demo_profiles.id"), primary_key=True)
+    contest_id: Mapped[str]
+    session_digest: Mapped[str | None] = mapped_column(index=True)
+    role: Mapped[str]
+    cv_consent: Mapped[bool] = mapped_column(default=False)
+    cv_skills: Mapped[dict | None] = mapped_column(JSON)
