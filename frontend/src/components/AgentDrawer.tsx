@@ -942,26 +942,13 @@ export function AgentDrawer({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: '0.88rem' }}>Lịch sử trò chuyện ({chatHistory.length})</strong>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  disabled={busy}
-                  onClick={() => {
-                    onResetChat();
-                    setShowHistory(false);
-                  }}
-                >
-                  <MessageSquarePlus size={13} /> Tạo đoạn chat mới
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setShowHistory(false)}
-                >
-                  Quay lại
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowHistory(false)}
+              >
+                Quay lại
+              </button>
             </div>
             {chatHistory.length === 0 ? (
               <div className="card-elevated" style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
