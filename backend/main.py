@@ -1191,7 +1191,7 @@ def team_message(body: inputs.TeamMessage, ctx: TeamContext):
 def team_set_topic(body: inputs.TeamTopic, ctx: TeamContext):
     topic = ctx.set_topic(body.title, body.summary, source="manual")
     draft = ctx.state.pop("topic_draft", None)
-    if isinstance(draft, dict) and draft.get("suggested_tech") and not ctx.state.get("suggested_tech"):
+    if isinstance(draft, dict) and draft.get("suggested_tech"):
         ctx.state["suggested_tech"] = draft["suggested_tech"]
     ctx.changed()
     _push_team_event(ctx, "topic_updated")
@@ -1222,8 +1222,6 @@ def team_generate_plan(ctx: TeamContext, db: DB):
                 current_draft=ctx.state.get("topic_draft"),
             )
             ctx.state["topic_draft"] = draft_topic
-            if draft_topic.get("suggested_tech"):
-                ctx.state["suggested_tech"] = draft_topic["suggested_tech"]
             ctx.changed()
             _push_team_event(ctx, "topic_draft_ready")
             return ctx.view()
@@ -1296,8 +1294,6 @@ def team_summarize_discussion(body: inputs.TeamSummarizeInput, ctx: TeamContext)
             feedback=body.feedback.strip() or None,
         )
         ctx.state["topic_draft"] = draft
-        if draft.get("suggested_tech"):
-            ctx.state["suggested_tech"] = draft["suggested_tech"]
         ctx.changed()
         _push_team_event(ctx, "topic_draft_ready")
         return ctx.view()
@@ -1509,12 +1505,9 @@ async def team_group_chat_stream(
                 cat = verdict["category"]
 
                 if cat == "topic" and ctx.team.status == "forming":
-                    push({"stage": "topic", "message": "AI chạy ngầm đang tổng hợp đề tài & gợi ý công nghệ..."})
+                    push({"stage": "topic", "message": "AI chạy ngầm đang ghi nhận ý tưởng thảo luận..."})
                     extracted = verdict.get("extracted_topic") or body.text[:180]
                     ctx.set_topic(extracted, body.text, source="chat_extracted")
-                    if verdict.get("suggested_tech"):
-                        ctx.state["suggested_tech"] = verdict["suggested_tech"]
-                        ctx.changed()
                 elif cat == "progress":
                     if ctx.team.status in ("submitted", "finalized"):
                         ctx.append_chat({

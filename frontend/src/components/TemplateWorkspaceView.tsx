@@ -524,6 +524,9 @@ export function TemplateWorkspaceView({
   };
 
   const chatMessages = team.chat_log ?? [];
+  const topicConfirmed = Boolean(
+    team.topic && (team.topic.source === 'manual' || team.topic.source === 'upload')
+  );
 
   return (
     <div className="teammate-shell">
@@ -536,12 +539,12 @@ export function TemplateWorkspaceView({
             <span className="badge badge-neutral">
               {isLeader ? 'Lead' : 'Thành viên'}
             </span>
-            {team.topic ? (
+            {topicConfirmed && team.topic ? (
               <span className="badge badge-info" title={team.topic.title}>
                 <FileText size={11} /> {team.topic.title.length > 36 ? `${team.topic.title.slice(0, 36)}…` : team.topic.title}
               </span>
             ) : (
-              <span className="badge badge-warn">Chưa có đề tài</span>
+              <span className="badge badge-warn">Chưa chốt đề tài</span>
             )}
           </div>
 
@@ -1171,16 +1174,20 @@ export function TemplateWorkspaceView({
                 ) : null}
                 <div style={{ fontSize: '0.78rem', lineHeight: 1.45 }}>
                   <strong style={{ color: 'var(--text-secondary)' }}>Đề tài:</strong>{' '}
-                  {team.topic ? (
+                  {topicConfirmed && team.topic ? (
                     <span style={{ color: 'var(--text-primary)' }}>{team.topic.title}</span>
                   ) : (
-                    <span style={{ color: 'var(--text-muted)' }}>Chưa chốt — hãy thảo luận trong khung chat</span>
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      {team.topic_draft
+                        ? 'Đang chờ Trưởng nhóm duyệt trong khung chat'
+                        : 'Chưa chốt — hãy thảo luận trong khung chat'}
+                    </span>
                   )}
                 </div>
-                {team.suggested_tech && team.suggested_tech.length > 0 ? (
+                {topicConfirmed && team.suggested_tech && team.suggested_tech.length > 0 ? (
                   <div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>
-                      Công nghệ AI đề xuất:
+                      Công nghệ đã thống nhất:
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem' }}>
                       {team.suggested_tech.map((tech) => (
