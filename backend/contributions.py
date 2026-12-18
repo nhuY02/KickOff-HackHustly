@@ -1,10 +1,12 @@
 """Only server-side approved work can contribute to a member's evidence."""
 from fastapi import HTTPException
+from pydantic import Field, ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
 from backend.approvals import approval_card
 from backend.db import settings
 from backend.evidence import uid
+from backend.inputs import Input, Text
 
 LABEL = "Nhóm xác nhận"
 SOLO = "Chưa có người xác nhận độc lập"
@@ -112,12 +114,33 @@ def request_publication(ctx, run_id, cards):
     return {"pending": True}, "Chờ chính bạn duyệt đưa vào hồ sơ và portfolio.", "waiting_approval"
 
 
-def publish(ctx, record, note):
+class PublicationOptions(Input):
+    note: Text | None = Field(default=None, min_length=1)
+    share_in_matching: bool = False
+
+
+def publish(ctx, record, edited):
     entry = profile_entry(ctx)
     if entry != record["after"]:
         raise HTTPException(409, "Thông tin đóng góp đã thay đổi.")
-    if note:
-        entry.update(note=note, note_source="self")
+    try:
+        options = PublicationOptions.model_validate({} if edited is None else edited)
+    except ValidationError:
+        raise HTTPException(422, "Chỉ được sửa ghi chú và quyền chia sẻ khi ghép nhóm.") from None
+    if options.note:
+        entry.update(note=options.note, note_source="self")
+    entry["share_in_matching"] = options.share_in_matching
     ctx.owner.state.setdefault("contributions", []).append(entry)
     flag_modified(ctx.owner, "state")
     return "Đã thêm đóng góp vào hồ sơ và portfolio của bạn."
+
+
+def matching_summary(state):
+    """Display counts only. Never pass scores, titles or personal notes to ranking."""
+    shared = [c for c in state.get("contributions", [])
+              if c.get("share_in_matching") and c["status"] == "approved"]
+    if not shared or not settings.team_feature_enabled:
+        return None
+    return dict(tasks_done=sum(c["tasks_done"] for c in shared),
+                tasks_total=sum(c["tasks_total"] for c in shared),
+                contests_count=len({c["contest_id"] for c in shared}), source_label=LABEL)

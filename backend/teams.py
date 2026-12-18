@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from backend.approvals import approval_card, create_approval
+from backend.contributions import matching_summary
 from backend.db import Competition, DemoProfile, Team, TeamMember, Workspace, settings
 from backend.evidence import extract, initial_skills, read_cv, uid
 from backend.scoring import LABELS
@@ -226,14 +227,22 @@ class WorkspaceTeam:
         contributions = list(self.state["contributions"].values())
         contributions.extend(dict(a["after"], status="pending") for a in self.active()
                              if a["tool"] == "propose_contribution")
+        members = []
+        for user, member in self.members.items():
+            item = dict(user_id=user, name=self.db.get(DemoProfile, user).name, role=member.role,
+                        cv_consent=member.cv_consent, cv_uploaded=member.cv_skills is not None,
+                        invite_status="accepted" if member.session_digest else "pending")
+            if self.team.status == "forming" and member.session_digest:
+                session = self.db.get(Workspace, member.session_digest)
+                summary = matching_summary(session.state) if session and session.expires > time() else None
+                if summary:
+                    item["contribution_summary"] = summary
+            members.append(item)
         return dict(
             id=self.team.id, name=self.team.name, contest_id=self.contest.id,
             contest_title=self.contest.title, status=self.team.status,
             submission_link=self.team.submission_link,
-            members=[dict(user_id=u, name=self.db.get(DemoProfile, u).name, role=m.role,
-                          cv_consent=m.cv_consent, cv_uploaded=m.cv_skills is not None,
-                          invite_status="accepted" if m.session_digest else "pending")
-                     for u, m in self.members.items()],
+            members=members,
             plan={k: v for k, v in plan.items() if k != "tasks"} if plan else None,
             tasks=self.backlog(), analysis=self.analysis(self.state["analyzed"]),
             contributions=contributions, contribution_status="Chưa tính" if not contributions else "Đã tính",

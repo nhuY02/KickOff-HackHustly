@@ -272,7 +272,7 @@ def decide(ctx, approval_id, decision, edited):
     elif tool == "propose_contribution":
         summary = contributions.confirm(ctx, record, edit_note(edited))
     elif tool == "add_contribution_to_profile":
-        summary = contributions.publish(ctx, record, edit_note(edited))
+        summary = contributions.publish(ctx, record, edited)
     else:
         raise HTTPException(409, "Đề xuất không hợp lệ.")
     record["executed"] = True

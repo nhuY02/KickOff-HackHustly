@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from backend import studies, team_tools
+from backend import contributions, studies, team_tools
 from backend.approvals import create_approval as _create_approval, pending
 from backend.db import settings
 from backend.evidence import extract, public_commits, set_skill, uid
@@ -218,6 +218,11 @@ def create_team_match(
         "ready_at": time() + 3.0,
         "delivered": False,
     }
+    summary = contributions.matching_summary(state)
+    if summary:
+        record["contribution_summary"] = summary
+        record["reason"] += (f" Bạn đã hoàn thành {summary['tasks_done']}/{summary['tasks_total']} việc "
+                             f"trong {summary['contests_count']} cuộc thi (nhóm xác nhận).")
     state["team_matches"].insert(0, record)
     state["notifications"].insert(
         0,

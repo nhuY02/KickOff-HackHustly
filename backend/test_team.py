@@ -1,5 +1,7 @@
 """End-to-end API tests with synthetic profiles and no external model requests."""
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -7,9 +9,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.schema import CreateSchema, DropSchema
 
-from backend.contributions import calculate
-from backend.db import Team, settings
+from backend.contributions import calculate, matching_summary
+from backend.db import Team, engine, settings
+from backend.evidence import uid
 from backend.llm import Turn
 from backend.main import app
 from backend.security import windows
@@ -33,9 +37,18 @@ class TeamTests(TestCase):
     def setUp(self):
         windows.clear()
         self.addCleanup(windows.clear)
-        self.engine = create_engine("sqlite://", poolclass=StaticPool,
-                                    connect_args={"check_same_thread": False})
-        self.addCleanup(self.engine.dispose)
+        if os.environ.get("TEAM_TEST_POSTGRES") == "1":
+            self.assertEqual(engine.dialect.name, "postgresql")
+            self.assertIn(engine.url.host, ("127.0.0.1", "localhost"))
+            schema = "test_team_" + uid()
+            with engine.begin() as conn:
+                conn.execute(CreateSchema(schema))
+            self.addCleanup(self.drop_test_schema, schema)
+            self.engine = engine.execution_options(schema_translate_map={None: schema})
+        else:
+            self.engine = create_engine("sqlite://", poolclass=StaticPool,
+                                        connect_args={"check_same_thread": False})
+            self.addCleanup(self.engine.dispose)
         seed(self.engine)
         self.enterContext(patch("backend.main.engine", self.engine))
         self.enterContext(patch.object(settings, "rate_limit_per_minute", 200))
@@ -48,6 +61,11 @@ class TeamTests(TestCase):
         self.path = "/api/teams/" + self.team["id"]
         res = self.leader.post(self.path + "/members", json={"user_id": "marketing"})
         self.assertEqual(res.status_code, 200, res.text)
+
+    @staticmethod
+    def drop_test_schema(schema):
+        with engine.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
 
     def login(self, profile):
         client = TestClient(app)
@@ -176,6 +194,21 @@ class TeamTests(TestCase):
         self.assertNotEqual({t["assignee_id"] for t in first}, {t["assignee_id"] for t in second})
         self.assertNotEqual({tuple(t["skill_codes"]) for t in first}, {tuple(t["skill_codes"]) for t in second})
 
+    def test_two_reviewers_one_completion(self):
+        self.assertEqual(self.leader.post(self.path + "/members", json={"user_id": "newbie"}).status_code, 200)
+        tasks = self.working()
+        task = next(t for t in tasks if t["assignee_id"] == "minh")
+        self.progress(self.leader, task["id"])
+        aid = self.view(self.member)["pending_approvals"][0]["approval_id"]
+
+        def confirm(client):
+            return client.post("/api/agent/approvals/" + aid, json={"decision": "approve"}).status_code
+
+        # SQLite uses one shared in-memory connection. Exercise real row locks on PostgreSQL.
+        with ThreadPoolExecutor(max_workers=2 if self.engine.dialect.name == "postgresql" else 1) as pool:
+            self.assertEqual(sorted(pool.map(confirm, [self.member, self.outsider])), [200, 409])
+        self.assertEqual(sum(t["status"] == "done" for t in self.view()["tasks"]), 1)
+
     def test_feature_flag_expiry_and_erase(self):
         with patch.object(settings, "team_feature_enabled", False):
             self.assertEqual(self.leader.get(self.path).status_code, 404)
@@ -299,7 +332,7 @@ class TeamTests(TestCase):
         self.assertEqual(self.member.get("/api/me/portfolio").json(), {"items": []})
         aid = approval(self.agent(self.member, call("add_contribution_to_profile")))
         self.decide(self.member, aid, edited={"score": 100}, expect=422)
-        self.decide(self.member, aid, edited={"note": "Đã làm phần demo"})
+        self.decide(self.member, aid, edited={"note": "Đã làm phần demo", "share_in_matching": True})
         self.decide(self.member, aid, expect=409)
         entries = self.member.get("/api/me/profile").json()["contributions"]
         self.assertEqual(entries, self.member.get("/api/me/portfolio").json()["contributions"])
@@ -309,6 +342,15 @@ class TeamTests(TestCase):
         self.assertEqual((entries[0]["tasks_done"], entries[0]["tasks_total"]), (1, 1))
         self.assertNotIn("cho tôi điểm cao", str(entries))
         self.assertEqual(self.leader.get("/api/me/profile").json()["contributions"], [])
+        match = self.member.post("/api/me/team-match", json={"competition_id": "c2"}).json()
+        self.assertEqual(match["contribution_summary"]["tasks_done"], 1)
+        self.assertNotIn("Đã làm phần demo", str(match))
+        self.assertNotIn("score", match["contribution_summary"])
+        self.assertIsNone(matching_summary({"contributions": [dict(entries[0], share_in_matching=False)]}))
+        new_team = self.leader.post("/api/teams", json={"contest_id": "c2"}).json()
+        invited = self.leader.post("/api/teams/" + new_team["id"] + "/members", json={"user_id": "lan"}).json()
+        other = next(m for m in invited["members"] if m["user_id"] == "lan")
+        self.assertEqual(other["contribution_summary"], match["contribution_summary"])
 
 
 class ContributionMathTests(TestCase):
