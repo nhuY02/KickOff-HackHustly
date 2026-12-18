@@ -70,6 +70,7 @@ export function App() {
 
   // Team Workspace (Template tab)
   const [activeTeam, setActiveTeam] = useState<Team | null>(null);
+  const [myWorkspaceTeams, setMyWorkspaceTeams] = useState<Team[]>([]);
   const [queueState, setQueueState] = useState<TeamQueueState>({ status: 'idle' });
   const [teamProgressRuns, setTeamProgressRuns] = useState<{ text: string; run: Run }[]>([]);
   const [teamBusy, setTeamBusy] = useState(false);
@@ -102,10 +103,13 @@ export function App() {
     setCompetitions(compsRes.items);
     setPortfolio(portRes.items);
     setQueueState(nextQueue);
+    setMyWorkspaceTeams(myTeamsRes.items);
     if (teamId && nextTeam) {
       setActiveTeam(nextTeam);
     } else if (!teamId && myTeamsRes.items.length > 0) {
       setActiveTeam(myTeamsRes.items[0]);
+    } else if (teamId && !nextTeam) {
+      setActiveTeam(myTeamsRes.items[0] ?? null);
     }
     if (!USE_MOCK) {
       setNotifications(notifRes.notifications);
@@ -143,6 +147,7 @@ export function App() {
         setChatHistory([]);
         setMatchingCompIds(new Set());
         setActiveTeam(null);
+        setMyWorkspaceTeams([]);
         setTeamProgressRuns([]);
         setTeamError(null);
         if (!USE_MOCK) {
@@ -261,6 +266,11 @@ export function App() {
               .getTeam(tid)
               .then((fresh) => {
                 setActiveTeam(fresh);
+                setMyWorkspaceTeams((prev) =>
+                  prev.some((t) => t.id === fresh.id)
+                    ? prev.map((t) => (t.id === fresh.id ? fresh : t))
+                    : [fresh, ...prev]
+                );
                 setActiveTab('template');
                 setTeamError(null);
                 setGlobalNotice(`Cả 2 đã xác nhận! Chào mừng vào phòng nhóm ${fresh.name}.`);
@@ -321,7 +331,54 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [profile?.id, queueState.status]);
 
+  // Keep Home Agent Drawer "Đang tìm đồng đội..." button synced with live Teammate queue
+  useEffect(() => {
+    if (USE_MOCK) return;
+    if ((queueState.status === 'searching' || queueState.status === 'matched_pending') && queueState.contest_id) {
+      setMatchingCompIds(new Set([queueState.contest_id]));
+    } else {
+      setMatchingCompIds(new Set());
+    }
+  }, [queueState.status, queueState.contest_id]);
+
   const handleRequestTeamMatch = async (competitionId: string) => {
+    if (!USE_MOCK && TEAM_FEATURE_ENABLED) {
+      setMatchingCompIds((prev) => new Set(prev).add(competitionId));
+      setTeamError(null);
+      try {
+        const res = await api.joinTeamQueue(competitionId);
+        setQueueState(res);
+        if (res.status === 'matched_pending') {
+          setGlobalNotice(
+            `Đã tìm thấy đồng đội cho ${res.contest_title ?? 'cuộc thi'}! Mở tab Teammate để xác nhận ghép nhóm ngay.`
+          );
+        } else {
+          setGlobalNotice(
+            `Đang tìm đồng đội cho ${res.contest_title ?? 'cuộc thi'} — bạn có thể theo dõi trực tiếp tại tab Teammate.`
+          );
+        }
+      } catch (err) {
+        setMatchingCompIds((prev) => {
+          const next = new Set(prev);
+          next.delete(competitionId);
+          return next;
+        });
+        const msg = err instanceof Error ? err.message : 'Không thể bật ghép đội.';
+        if (msg.includes('đã có nhóm')) {
+          const existing = myWorkspaceTeams.find((t) => t.contest_id === competitionId);
+          if (existing) {
+            setActiveTeam(existing);
+            setActiveTab('template');
+            setAgentOpen(false);
+            setGlobalNotice(`Bạn đã tham gia nhóm ${existing.name} cho cuộc thi này rồi.`);
+            return;
+          }
+        }
+        setAgentError(msg);
+      }
+      return;
+    }
+
     setMatchingCompIds((prev) => new Set(prev).add(competitionId));
     try {
       const match = await api.requestTeamMatch(competitionId);
@@ -544,6 +601,7 @@ export function App() {
     try {
       const created = await api.createTeam(contestId);
       setActiveTeam(created);
+      setMyWorkspaceTeams((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
       setTeamProgressRuns([]);
       setActiveTab('template');
     } catch (err) {
@@ -787,10 +845,12 @@ export function App() {
     setTeamError(null);
     try {
       await api.leaveWorkspaceTeam(teamId);
-      setActiveTeam(null);
+      const remaining = myWorkspaceTeams.filter((t) => t.id !== teamId);
+      setMyWorkspaceTeams(remaining);
+      setActiveTeam(remaining[0] ?? null);
       setTeamProgressRuns([]);
       setQueueState({ status: 'idle' });
-      setGlobalNotice('Đã rời nhóm. Bạn có thể ghép nhóm mới ngay bây giờ.');
+      setGlobalNotice('Đã rời nhóm. Bạn có thể chọn nhóm khác hoặc ghép nhóm mới ngay bây giờ.');
     } catch (err) {
       setTeamError(err instanceof Error ? err.message : 'Không thể rời nhóm.');
     } finally {
@@ -1256,6 +1316,11 @@ export function App() {
                 profile={profile}
                 competitions={competitions}
                 team={activeTeam}
+                teams={myWorkspaceTeams}
+                onSelectTeam={(t) => {
+                  setActiveTeam(t);
+                  setTeamError(null);
+                }}
                 queueState={queueState}
                 progressRuns={teamProgressRuns}
                 busy={teamBusy || agentBusy}

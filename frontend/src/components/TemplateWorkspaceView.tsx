@@ -37,6 +37,8 @@ interface TemplateWorkspaceViewProps {
   profile: Profile;
   competitions: Competition[];
   team: Team | null;
+  teams?: Team[];
+  onSelectTeam?: (team: Team) => void;
   queueState?: TeamQueueState;
   progressRuns: { text: string; run: Run }[];
   busy: boolean;
@@ -116,6 +118,8 @@ export function TemplateWorkspaceView({
   profile,
   competitions,
   team,
+  teams = [],
+  onSelectTeam,
   queueState,
   busy,
   pendingMessage,
@@ -150,6 +154,7 @@ export function TemplateWorkspaceView({
   const [topicSummary, setTopicSummary] = useState('');
   const [submissionLink, setSubmissionLink] = useState('');
   const [sidebarTab, setSidebarTab] = useState<'sheet' | 'members' | 'submit'>('sheet');
+  const [showFinder, setShowFinder] = useState(false);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showCheckInPrompt, setShowCheckInPrompt] = useState(false);
@@ -165,6 +170,7 @@ export function TemplateWorkspaceView({
 
   useEffect(() => {
     setPlanTriggered(false);
+    setShowFinder(false);
     setLocalNotice(null);
     setLocalError(null);
     setSubmissionLink('');
@@ -222,7 +228,7 @@ export function TemplateWorkspaceView({
     checkInSnoozeTick,
   ]);
 
-  if (!team) {
+  if (!team || showFinder) {
     const qStatus = queueState?.status ?? 'idle';
     return (
       <section
@@ -238,10 +244,19 @@ export function TemplateWorkspaceView({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
             <span className="badge badge-info">
               <Users size={12} /> Không gian làm việc nhóm · {tabLabel}
             </span>
+            {team && showFinder ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowFinder(false)}
+              >
+                ← Quay lại nhóm {team.name}
+              </button>
+            ) : null}
           </div>
           <h1 style={{ margin: '0.15rem 0 0', fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
             Tìm đồng đội &amp; Ghép nhóm
@@ -250,6 +265,32 @@ export function TemplateWorkspaceView({
             Chọn cuộc thi muốn tham gia để tìm đồng đội cùng chí hướng. Khi ghép cặp thành công, cả hai sẽ cùng xác nhận trước khi vào phòng làm việc chung.
           </p>
         </div>
+
+        {teams.length > 0 ? (
+          <div
+            className="card-elevated"
+            style={{ padding: '0.75rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+          >
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#a5b4fc' }}>
+              Nhóm bạn đang tham gia ({teams.length}):
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+              {teams.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`btn btn-sm ${team?.id === t.id ? 'btn-primary' : ''}`}
+                  onClick={() => {
+                    onSelectTeam?.(t);
+                    setShowFinder(false);
+                  }}
+                >
+                  {t.name} ({TEAM_STATUS_LABELS[t.status]})
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {error ? <div className="callout callout-danger">{error}</div> : null}
 
@@ -536,7 +577,27 @@ export function TemplateWorkspaceView({
       <section className="card" style={{ padding: '0.65rem 1rem', flexShrink: 0 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem' }}>
           <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{team.name}</h1>
+            {teams.length > 1 && onSelectTeam ? (
+              <select
+                className="form-select"
+                style={{ width: 'auto', minWidth: 170, padding: '0.28rem 0.55rem', fontSize: '0.86rem', fontWeight: 700 }}
+                aria-label="Đổi nhóm đang tham gia"
+                title="Chuyển sang nhóm khác bạn đang tham gia"
+                value={team.id}
+                onChange={(e) => {
+                  const chosen = teams.find((t) => t.id === e.target.value);
+                  if (chosen) onSelectTeam(chosen);
+                }}
+              >
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({TEAM_STATUS_LABELS[t.status]})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <h1 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{team.name}</h1>
+            )}
             <span className="badge badge-success">{TEAM_STATUS_LABELS[team.status]}</span>
             <span className="badge badge-neutral">
               {isLeader ? 'Lead' : 'Thành viên'}
@@ -551,6 +612,14 @@ export function TemplateWorkspaceView({
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowFinder(true)}
+              title="Tìm thêm đồng đội hoặc lập nhóm cho cuộc thi khác"
+            >
+              <UserPlus size={13} /> Tìm nhóm khác
+            </button>
             {onRefreshTeam ? (
               <button
                 type="button"
@@ -582,6 +651,79 @@ export function TemplateWorkspaceView({
             ) : null}
           </div>
         </div>
+
+        {queueState?.status === 'searching' ? (
+          <div
+            className="callout callout-info"
+            style={{
+              marginTop: '0.6rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+              <Loader2 size={14} className="spin" color="#818cf8" />
+              <span>
+                Đang tìm đồng đội cho cuộc thi <strong>{queueState.contest_title ?? 'khác'}</strong>...
+              </span>
+            </span>
+            {onCancelQueue ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={busy}
+                onClick={() => void onCancelQueue()}
+              >
+                Hủy tìm
+              </button>
+            ) : null}
+          </div>
+        ) : queueState?.status === 'matched_pending' && queueState.match_id ? (
+          <div
+            className="hitl-card"
+            style={{
+              marginTop: '0.6rem',
+              padding: '0.65rem 0.85rem',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.6rem',
+            }}
+          >
+            <div style={{ fontSize: '0.82rem' }}>
+              <strong style={{ color: '#fcd34d' }}>
+                Đã tìm thấy đồng đội cho {queueState.contest_title}!
+              </strong>{' '}
+              <span style={{ color: 'var(--text-secondary)' }}>
+                ({(queueState.members ?? []).filter((m) => !m.is_me).map((m) => m.name).join(', ')})
+              </span>
+            </div>
+            {onRespondQueue ? (
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={busy}
+                  onClick={() => void onRespondQueue(queueState.match_id!, false)}
+                >
+                  Từ chối
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-success"
+                  disabled={busy || queueState.i_confirmed}
+                  onClick={() => void onRespondQueue(queueState.match_id!, true)}
+                >
+                  {queueState.i_confirmed ? 'Đã xác nhận · Chờ đối phương' : 'Xác nhận ghép nhóm'}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {localNotice ? (
           <div
