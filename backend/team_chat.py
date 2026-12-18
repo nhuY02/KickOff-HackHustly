@@ -33,7 +33,8 @@ _PROGRESS_SIGNAL = re.compile(
 
 _PLAN_SIGNAL = re.compile(
     r"(?:phân\s*công|chia\s*việc|lập\s*(?:bảng\s*)?(?:kế\s*hoạch|phân\s*công)|tạo\s*backlog|phân\s*tích\s*nhóm|"
-    r"giao\s*việc|kế\s*hoạch\s*thi|đề\s*xuất\s*điểm|tính\s*điểm\s*đóng\s*góp|lên\s*plan)",
+    r"giao\s*việc|kế\s*hoạch\s*thi|đề\s*xuất\s*điểm|tính\s*điểm\s*đóng\s*góp|lên\s*plan|"
+    r"đưa\s*(?:điểm\s*)?(?:đóng\s*góp\s*)?vào\s*(?:hồ\s*sơ|portfolio))",
     re.IGNORECASE,
 )
 

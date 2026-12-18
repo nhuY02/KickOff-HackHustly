@@ -139,7 +139,6 @@ export function TemplateWorkspaceView({
   onElectLeader,
   onUploadTopicFile,
   onSendGroupChat,
-  onAskAgent,
   onDecideApproval,
   onSubmitTeamWork,
   onLeaveWorkspaceTeam,
@@ -1672,8 +1671,9 @@ export function TemplateWorkspaceView({
                         className="btn btn-sm btn-primary"
                         disabled={busy}
                         onClick={() =>
-                          void onAskAgent(
-                            `Nhóm ${team.name} đã nộp bài. Hãy đề xuất điểm đóng góp cho từng thành viên để mọi người tự xác nhận.`
+                          void onSendGroupChat(
+                            team.id,
+                            `Đề xuất điểm đóng góp cho từng thành viên trong nhóm ${team.name} để mọi người tự xác nhận.`
                           )
                         }
                       >
@@ -1685,8 +1685,9 @@ export function TemplateWorkspaceView({
                       className="btn btn-sm"
                       disabled={busy}
                       onClick={() =>
-                        void onAskAgent(
-                          `Hãy đề xuất đưa điểm đóng góp của mình trong nhóm ${team.name} vào hồ sơ và portfolio.`
+                        void onSendGroupChat(
+                          team.id,
+                          `Đề xuất đưa điểm đóng góp của mình trong nhóm ${team.name} vào hồ sơ và portfolio.`
                         )
                       }
                     >
