@@ -315,14 +315,6 @@ def report(ctx, run_id, cards):
             cards.append(dict(type="text", text=f"Không tìm thấy đầu việc có mã **{req_code}** trong bảng công việc hiện tại."))
             return {}, f"Không tìm thấy mã {req_code}.", "done"
         matched_code, target = hit
-        if target["assignee_id"] != ctx.actor:
-            assignee_prof = ctx.db.get(DemoProfile, target["assignee_id"])
-            assignee_name = assignee_prof.name if assignee_prof else target["assignee_id"]
-            cards.append(dict(
-                type="text",
-                text=f"Đầu việc **[{matched_code}] {target['title']}** hiện đang được giao cho **{assignee_name}**. Bạn chỉ có thể báo hoàn thành cho đầu việc được giao cho mình.",
-            ))
-            return {}, f"Đầu việc {matched_code} thuộc về thành viên khác.", "done"
         if target["status"] == "done":
             cards.append(dict(type="text", text=f"Đầu việc **[{matched_code}] {target['title']}** đã được xác nhận hoàn thành trước đó rồi."))
             return {}, f"Đầu việc {matched_code} đã hoàn thành.", "done"
@@ -378,17 +370,23 @@ def report(ctx, run_id, cards):
             _, o_code, o_task = other_hits[0]
             assignee_prof = ctx.db.get(DemoProfile, o_task["assignee_id"])
             assignee_name = assignee_prof.name if assignee_prof else o_task["assignee_id"]
-            if own_indexed:
-                own_list = ", ".join(f"**[{c}] {t['title']}**" for c, t in own_indexed[:3])
-                hint = f"Các đầu việc hiện giao cho bạn là: {own_list} (nhắn `Tôi đã xong {own_indexed[0][0]}` để tích ngay)."
+            if o_task["status"] == "done":
+                cards.append(dict(
+                    type="text",
+                    text=f"Đầu việc **[{o_code}] {o_task['title']}** (của **{assignee_name}**) đã được xác nhận hoàn thành trước đó rồi.",
+                ))
+            elif o_task["status"] == "pending_done":
+                cards.append(dict(
+                    type="text",
+                    text=f"Đầu việc **[{o_code}] {o_task['title']}** đã được tích tạm và đang chờ đồng đội xác nhận rồi.",
+                ))
             else:
-                hint = "Hiện bạn không còn đầu việc nào ở trạng thái Chưa làm."
-            cards.append(dict(
-                type="text",
-                text=f"Ý bạn là đầu việc **[{o_code}] {o_task['title']}** phải không? "
-                     f"Hiện việc này đang được giao cho **{assignee_name}**. {hint}",
-            ))
-            return {}, f"Đầu việc {o_code} đang giao cho thành viên khác.", "done"
+                cards.append(dict(
+                    type="text",
+                    text=f"Ý bạn là bạn đã làm thay đầu việc **[{o_code}] {o_task['title']}** (ban đầu giao cho **{assignee_name}**) phải không? "
+                         f"Nếu đúng, bạn nhắn `Tôi đã xong {o_code}` để mình tích box và gửi nhóm xác nhận chuyển điểm đóng góp cho bạn nhé!",
+                ))
+            return {}, f"Hỏi xác nhận làm thay đầu việc {o_code}.", "done"
 
         if own_indexed:
             own_list = ", ".join(f"**[{c}] {t['title']}**" for c, t in own_indexed[:4])
@@ -409,20 +407,44 @@ def report(ctx, run_id, cards):
                 break
         matched_code = matched_code or str(task["id"])
 
+    takeover = task["assignee_id"] != ctx.actor
+    old_assignee_prof = ctx.db.get(DemoProfile, task["assignee_id"]) if takeover else None
+    old_assignee_name = old_assignee_prof.name if old_assignee_prof else task["assignee_id"]
+    actor_prof = ctx.db.get(DemoProfile, ctx.actor)
+    actor_name = actor_prof.name if actor_prof else ctx.actor
+
     reviewers = [u for u, m in ctx.members.items() if u != ctx.actor and m.session_digest]
     solo = len(ctx.members) == 1
     if solo:
         reviewers = [ctx.actor]
     if not reviewers:
         raise HTTPException(409, "Cần một thành viên khác xác nhận.")
-    reason = f"Xác nhận hoàn thành đầu việc [{matched_code}] “{task['title']}” trên bảng công việc để cộng điểm đóng góp."
+    if takeover:
+        reason = (
+            f"{actor_name} báo đã làm thay và hoàn thành đầu việc [{matched_code}] “{task['title']}” "
+            f"(ban đầu giao cho {old_assignee_name}). Xác nhận để chuyển người thực hiện sang {actor_name} và tính điểm đóng góp."
+        )
+    else:
+        reason = f"Xác nhận hoàn thành đầu việc [{matched_code}] “{task['title']}” trên bảng công việc để cộng điểm đóng góp."
     if solo:
         reason += " " + SOLO + "."
+    after_task = dict(
+        task,
+        assignee_id=ctx.actor if takeover else task["assignee_id"],
+        status="done",
+        independent_verified=not solo,
+    )
     proposal = ctx.propose(run_id, "report_task_done", deepcopy(task),
-                           dict(task, status="done", independent_verified=not solo), reason,
-                           reviewers, task_id=task["id"], plan_id=ctx.plan["id"])
+                           after_task, reason,
+                           reviewers, task_id=task["id"], plan_id=ctx.plan["id"], takeover=takeover)
     if solo:
         cards.append(proposal)
+    elif takeover:
+        cards.append(dict(
+            type="text",
+            text=f"Mình đã ghi nhận bạn làm thay và tích tạm đầu việc **[{matched_code}] {task['title']}** "
+                 f"(ban đầu giao cho **{old_assignee_name}**) trên bảng công việc, đồng thời gửi cho đồng đội xác nhận để chuyển điểm đóng góp cho bạn!",
+        ))
     else:
         cards.append(dict(type="text", text=f"Mình đã tích tạm đầu việc **[{matched_code}] {task['title']}** trên bảng công việc và gửi cho đồng đội kiểm tra xác nhận trước khi chốt hoàn thành."))
     return {"pending": True}, "Đã đề xuất xác nhận tiến độ.", "waiting_approval"
@@ -434,12 +456,16 @@ def approve_report(ctx, record, edited):
         raise HTTPException(409, "Kế hoạch đã thay đổi hoặc nhóm đã nộp bài.")
     task = next((t for t in ctx.plan["tasks"] if t["id"] == payload["task_id"]), None)
     actor = payload["actor"]
-    if not task or task["assignee_id"] != actor or task["status"] != "todo":
+    takeover = bool(payload.get("takeover"))
+    if not task or task["status"] != "todo" or (not takeover and task["assignee_id"] != actor):
         raise HTTPException(409, "Việc không còn ở trạng thái có thể duyệt.")
     if len(ctx.members) > 1 and ctx.actor == actor:
         raise HTTPException(403, "Cần thành viên khác trong nhóm xác nhận thay vì tự duyệt.")
     note = edit_note(edited)
     independent = ctx.actor != actor
+    if takeover and task["assignee_id"] != actor:
+        task["original_assignee_id"] = task["assignee_id"]
+        task["assignee_id"] = actor
     task.update(status="done", approved_by=ctx.actor, independent_verified=independent,
                 evidence_note=note if independent else SOLO)
     if note:
