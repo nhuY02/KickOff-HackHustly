@@ -35,15 +35,7 @@ def create_approval(
         "payload": payload,
     }
     state["approvals"][approval_id] = record
-    return {
-        "type": "approval",
-        "approval_id": approval_id,
-        "tool": tool,
-        "before": before,
-        "after": after,
-        "reason": reason,
-        "expires_at": expires_iso,
-    }
+    return approval_card(record)
 
 
 def pending(state, approval_id):

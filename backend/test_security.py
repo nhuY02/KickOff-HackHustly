@@ -65,11 +65,18 @@ class SecurityTests(TestCase):
                              "max-age=31536000")
 
     def test_all_private_routes_require_session(self):
-        routes = [r for r in app.routes if r.path.startswith("/api/me/")]
-        self.assertEqual(len(routes), 11)
+        routes = [r for r in app.routes if r.path.startswith(("/api/me/", "/api/agent/", "/api/teams"))]
+        self.assertEqual(len(routes), 28)
         for route in routes:
             with self.subTest(path=route.path):
-                path = route.path.replace("{study_id}", "unknown")
+                path = (
+                    route.path.replace("{study_id}", "unknown")
+                    .replace("{run_id}", "unknown")
+                    .replace("{approval_id}", "unknown")
+                    .replace("{match_id}", "unknown")
+                    .replace("{team_id}", "unknown")
+                    .replace("{user_id}", "unknown")
+                )
                 res = self.client.request(next(iter(route.methods)), path)
                 self.assertEqual(res.status_code, 401)
                 self.assertEqual(res.json()["error"]["code"], "401")

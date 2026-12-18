@@ -35,7 +35,37 @@ class Input(BaseModel):
 
 
 class Login(Input):
-    profile_id: Literal["minh", "lan", "newbie"]
+    profile_id: Literal["minh", "lan", "newbie", "it", "marketing"]
+
+
+class ConsentUpdate(Input):
+    read_cv: bool
+    read_github: bool
+
+
+class AgentRunRequest(Input):
+    message: Text = Field(min_length=1)
+
+
+class CreateTeam(Input):
+    contest_id: Code
+
+
+class InviteMember(Input):
+    user_id: Code
+
+
+class TeamConsent(Input):
+    cv_consent: bool
+
+
+class AgentApprovalDecision(Input):
+    decision: Literal["approve", "reject"]
+    edited: dict | list | str | None = None
+
+
+class TeamMatchRequest(Input):
+    competition_id: Code
 
 
 class Preferences(Input):
