@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException
 
 from backend import agent, contributions, inputs, studies, team_tools, teams
 from backend.db import Competition, DemoProfile, Workspace, engine, settings
-from backend.evidence import extract, initial_skills, public_commits, read_cv, set_skill, uid
+from backend.evidence import analyze_github, extract, initial_skills, public_commits, read_cv, set_skill, uid
 from backend.scoring import LABELS, ineligible_reason, recommend
 from backend.security import COOKIE, PRODUCTION, TTL, digest, error, guard, secure_responses
 
@@ -187,9 +187,7 @@ def cv(file: UploadFile, owner: Consenting):
 def github(body: inputs.Github, owner: Consenting):
     repos = public_commits(body.username)
     owner.state["repos"] = repos
-    for commits in repos.values():
-        for commit in commits:
-            extract(owner.state, commit["quote"], "github")
+    analyze_github(owner.state, repos)
     save(owner)
     return skills(owner)
 

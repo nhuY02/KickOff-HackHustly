@@ -138,6 +138,9 @@ def approve_plan(ctx, record, edited):
     if note:
         plans[-1].update(note=note, note_source="self")
     ctx.team.status = "working"
+    for old in ctx.active():
+        if old["tool"] == "report_task_done":
+            old.update(executed=True, decision="superseded")
     ctx.invalidate_drafts()
     return "Đã lưu phiên bản kế hoạch mới vào backlog."
 
@@ -229,7 +232,12 @@ def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
     if name == "report_task_done":
         return report(ctx, run_id, cards)
     if name == "get_team":
+        if ctx.progress is not None:
+            own = [t["id"] for t in ctx.backlog() if t["assignee_id"] == ctx.actor and t["status"] == "todo"]
+            return {"my_open_tasks": own}, "Đã đọc việc được giao cho bạn.", None
         view = ctx.view()
+        cards.append(dict(type="text", text=f"{view['name']} có {len(view['members'])} thành viên "
+                          f"và {len(view['tasks'])} việc trong kế hoạch đã duyệt."))
         if ctx.plan:
             cards.append(dict(type="team_plan", plan_id=ctx.plan["id"], tasks=view["tasks"]))
         # Keep task descriptions, quotes and consent evidence out of the tool-enabled model.
@@ -238,7 +246,7 @@ def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
             tasks=[dict(id=t["id"], status=t["status"], assignee_id=t["assignee_id"]) for t in view["tasks"]])
         review = [a for a in view["pending_approvals"]
                   if a["tool"] in ("report_task_done", "propose_contribution")]
-        if review and ctx.progress is None:
+        if review:
             cards.extend(dict(type="contribution", **a["after"]) for a in review
                          if a["tool"] == "propose_contribution")
             cards.extend(review)
@@ -278,13 +286,24 @@ def decide(ctx, approval_id, decision, edited):
     record["executed"] = True
     record["decision"] = decision
     ctx.changed()
-    run_id = record["run_id"]
-    run = ctx.state["runs"].get(run_id)
     step = dict(tool=tool, status="ok", summary=summary)
-    result = dict(id=run_id, status="done", steps=[step], cards=[dict(type="text", text=summary)])
-    if run and (run["author"] == ctx.actor or tool == "report_task_done"):
-        run.update(status="done", cards=result["cards"])
-    if run and run["author"] == ctx.actor:
-        result["steps"] = run["steps"] + [step]
+    result = None
+    # The requester and reviewer have separate Run objects. Resolve this card
+    # in every view, retaining any other approvals still waiting on that screen.
+    for run in ctx.state["runs"].values():
+        origin = tool == "report_task_done" and run["id"] == record["run_id"]
+        visible = any(c.get("approval_id") == approval_id for c in run["cards"])
+        if not (origin or visible):
+            continue
+        remaining = [c for c in run["cards"] if c["type"] == "approval"
+                     and c["approval_id"] != approval_id]
+        run.update(status="waiting_approval" if remaining else "done",
+                   cards=[dict(type="text", text=summary), *remaining])
+        run["steps"].append(step)
+        if run["author"] == ctx.actor:
+            result = ctx.get_run(run["id"])
+    if result is None:
+        result = dict(id=f"tr-{ctx.team.id}-{uid()}", status="done",
+                      steps=[step], cards=[dict(type="text", text=summary)])
         ctx.remember(result)
     return result

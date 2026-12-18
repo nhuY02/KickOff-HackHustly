@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from backend import contributions, studies, team_tools
 from backend.approvals import create_approval as _create_approval, pending
 from backend.db import settings
-from backend.evidence import extract, public_commits, set_skill, uid
+from backend.evidence import analyze_github, public_commits, set_skill, uid
 from backend.llm import ModelFormatError, UnsafeInput, chat
 from backend.scoring import LABELS, recommend
 
@@ -197,7 +197,7 @@ def create_team_match(
         overlap = needed_codes.intersection(cand["skills"])
         scored.append((len(overlap), cand))
     scored.sort(key=lambda x: x[0], reverse=True)
-    picked = [c for _, c in scored[:2]]
+    picked = [c for _, c in scored[:settings.team_max_members - 1]]
 
     covered_labels = []
     for c in picked:
@@ -622,9 +622,7 @@ def _execute_tool(
             return {"error": "Người dùng chưa cấp quyền đọc GitHub."}, "Chưa được cấp quyền đọc GitHub.", None
         repos = public_commits(args.username)
         state["repos"] = repos
-        for commits in repos.values():
-            for commit in commits:
-                extract(state, commit["quote"], "github")
+        analyze_github(state, repos)
         return {"repos_found": list(repos.keys())}, f"Đã quét {len(repos)} kho mã công khai của @{args.username}.", None
 
     if name == "match_profile":
@@ -808,7 +806,7 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
                 if progress:
                     cards.append({"type": "text", "text": team_tools.CLARIFY})
                     break
-                if turn.content.strip():
+                if turn.content.strip() and not team_run:
                     assistant_reply = turn.content.strip()
                     cards.insert(0, {"type": "text", "text": assistant_reply})
                 status = "done"
@@ -824,7 +822,7 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
             for call in turn.calls:
                 fn_name = call["function"]["name"]
                 fn_args = call["function"]["arguments"]
-                if not steps and team and fn_name in team_tools.TOOLS:
+                if not steps and not team_run and team and fn_name in team_tools.TOOLS:
                     team_run = True
                     run_id = f"tr-{team.team.id}-{uid()}"
                 if not steps:

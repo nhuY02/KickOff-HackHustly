@@ -57,6 +57,13 @@ def extract(state, text, source):
                 set_skill(state, code, line, source, level)
 
 
+def analyze_github(state, repos):
+    """Use the same author-filtered commit projection for private and team reads."""
+    for commits in repos.values():
+        for commit in commits:
+            extract(state, commit["quote"], "github")
+
+
 def read_cv(file):
     raw = file.file.read(2_000_001)
     if len(raw) > 2_000_000:

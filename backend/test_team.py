@@ -154,6 +154,35 @@ class TeamTests(TestCase):
         self.assertIsNone(self.view(self.member)["analysis"])
         self.assertFalse(any(m["cv_uploaded"] for m in self.view()["members"]))
 
+    def test_github_is_an_independent_permission_and_never_fetched_by_leader(self):
+        self.consent(self.member)
+        repos = {"demo/project": [{"quote": "Demo FastAPI", "author": "demo", "sha": "a"}]}
+        flags = {"read_cv": False, "read_github": True}
+        self.member.put("/api/me/consent", json=flags)
+        with patch("backend.main.public_commits", return_value=repos) as read:
+            self.assertEqual(self.member.post("/api/me/github", json={"username": "demo"}).status_code, 200)
+            run = self.agent(self.leader, call("analyze_member", member_id="lan"), answer("OK"))
+            self.assertIn("Demo FastAPI", str(run))
+            read.assert_called_once_with("demo")
+        self.member.put("/api/me/consent", json=dict(flags, read_github=False))
+        self.assertNotIn("Demo FastAPI", self.leader.get("/api/agent/runs/" + run["id"]).text)
+        run = self.agent(self.leader, call("analyze_member", member_id="lan"), answer("OK"))
+        self.assertNotIn("Demo FastAPI", str(run))
+
+    def test_reject_unknown_assignments_and_progress_outside_chat(self):
+        for user, code in [("newbie", "pitch"), ("lan", "unlisted")]:
+            task = dict(title="Demo", description="Test", skill_codes=[code], weight=1)
+            self.gateway.return_value = answer(dict(tasks=[dict(task, assignee_id=user),
+                                                           dict(task, assignee_id="minh")]))
+            self.assertEqual(self.agent(self.leader, call("draft_team_plan"))["status"], "failed")
+            self.assertFalse(self.view()["tasks"])
+        self.working()
+        run = self.agent(self.leader, call("report_task_done"))
+        self.assertEqual(run["status"], "failed")
+        self.assertFalse(self.view(self.member)["pending_approvals"])
+        self.assertEqual(self.member.post(self.path + "/messages",
+                         json={"text": "Đã xong", "role": "leader"}).status_code, 422)
+
     def test_plan_approval_versions_and_validation(self):
         run = self.propose_plan()
         aid = approval(run)
@@ -257,7 +286,10 @@ class TeamTests(TestCase):
         review = self.agent(self.member, call("get_team"))
         aid = approval(review)
         self.decide(self.leader, aid, expect=403)
-        self.decide(self.member, aid, "reject")
+        resolved = self.decide(self.member, aid, "reject")
+        self.assertEqual(resolved["id"], review["id"])
+        self.assertEqual(self.member.get("/api/agent/runs/" + review["id"]).json()["status"], "done")
+        self.assertEqual(self.leader.get("/api/agent/runs/" + run["id"]).json()["status"], "done")
         self.assertTrue(all(t["status"] == "todo" for t in self.view()["tasks"]))
         self.progress(self.leader, mine["id"])
         aid = self.view(self.member)["pending_approvals"][0]["approval_id"]

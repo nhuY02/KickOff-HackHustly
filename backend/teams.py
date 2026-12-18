@@ -9,7 +9,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from backend.approvals import approval_card, create_approval
 from backend.contributions import matching_summary
 from backend.db import Competition, DemoProfile, Team, TeamMember, Workspace, settings
-from backend.evidence import extract, initial_skills, read_cv, uid
+from backend.evidence import analyze_github, extract, initial_skills, read_cv, uid
 from backend.scoring import LABELS
 
 
@@ -160,9 +160,7 @@ class WorkspaceTeam:
         if member.cv_skills is not None:
             skills.update(deepcopy(member.cv_skills))
         if person.state.get("consent_flags", {}).get("read_github"):
-            for commits in person.state["repos"].values():
-                for commit in commits:
-                    extract({"skills": skills}, commit["quote"], "github")
+            analyze_github({"skills": skills}, person.state["repos"])
         return {k: v for k, v in skills.items() if v.get("status") == "yes" and v["evidence"]}
 
     def analyze(self, target=None):
@@ -174,12 +172,14 @@ class WorkspaceTeam:
                                             if m.cv_consent and (self.leader or u == self.actor)]
         if not selected:
             raise HTTPException(403, "Chưa có thành viên nào đồng ý đọc CV trong phạm vi của bạn.")
+        analysis = self.analysis(selected)
+        if not analysis:
+            raise HTTPException(403, "Thành viên chưa đồng ý đọc CV trong nhóm.")
         for user in selected:
-            self.skills(self.members[user])
             if user not in self.state["analyzed"]:
                 self.state["analyzed"].append(user)
         self.changed()
-        return self.analysis(selected)
+        return analysis
 
     def analysis(self, selected):
         people, covered = [], set()
@@ -212,8 +212,9 @@ class WorkspaceTeam:
         return card
 
     def active(self):
+        now = time()
         return [a for a in self.state["approvals"].values()
-                if not a["executed"] and a["expires_ts"] > time()]
+                if not a["executed"] and a["expires_ts"] > now]
 
     def backlog(self):
         # Pending is a projection. A rejected/expired proposal leaves the
@@ -225,8 +226,6 @@ class WorkspaceTeam:
     def view(self):
         plan = self.plan
         contributions = list(self.state["contributions"].values())
-        contributions.extend(dict(a["after"], status="pending") for a in self.active()
-                             if a["tool"] == "propose_contribution")
         members = []
         for user, member in self.members.items():
             item = dict(user_id=user, name=self.db.get(DemoProfile, user).name, role=member.role,
@@ -245,7 +244,8 @@ class WorkspaceTeam:
             members=members,
             plan={k: v for k, v in plan.items() if k != "tasks"} if plan else None,
             tasks=self.backlog(), analysis=self.analysis(self.state["analyzed"]),
-            contributions=contributions, contribution_status="Chưa tính" if not contributions else "Đã tính",
+            contributions=contributions, contribution_status="Đã chốt" if self.team.status == "finalized"
+            else ("Đang xác nhận" if contributions else "Chưa tính"),
             pending_approvals=[approval_card(a) for a in self.active()
                                if self.actor in a["payload"]["reviewers"]])
 
@@ -254,6 +254,18 @@ class WorkspaceTeam:
         runs[run["id"]] = {**run, "author": self.actor}
         while len(runs) > settings.team_max_runs:
             del runs[next(iter(runs))]
+        # Expired proposals may still return 410 while their run is retained.
+        live = {a["approval_id"] for a in self.active()}
+        pending = self.state["approvals"]
+        for key in list(pending):
+            if key not in live and pending[key]["run_id"] not in runs:
+                del pending[key]
+        drafts = self.state["drafts"]
+        if len(drafts) > settings.team_max_runs:
+            protected = {a["payload"].get("plan_id") for a in self.active()}
+            for key in list(drafts):
+                if key not in protected and len(drafts) > settings.team_max_runs:
+                    del drafts[key]
         self.changed()
 
     def get_run(self, run_id):
