@@ -247,29 +247,37 @@ class MatchmakingHub:
                 )
             )
         db.flush()
-        # Commit BEFORE publishing queue_confirmed over WebSocket so the waiting teammate's
-        # immediate GET /api/teams/{team_id} never hits a 404 race condition!
-        db.commit()
+        return {
+            "status": "confirmed",
+            "team_id": team_id,
+            "_notify_users": [e.user_id for e in match_snapshot.entries],
+            "_contest_title": contest.title,
+            "_member_payloads": member_payloads,
+        }
 
-        # Notify BOTH users to jump straight into the shared Teammate chat room!
-        for entry in match_snapshot.entries:
-            broker.publish_user(
-                entry.user_id,
-                "queue_confirmed",
-                {
-                    "team_id": team_id,
-                    "contest_title": contest.title,
-                    "queue": {"status": "idle"},
-                },
-            )
 
-        # Stream each Personal AI reading its member's profile/CV -> Group AI synthesizing
-        threading.Thread(
-            target=_stream_personal_agent_onboarding,
-            args=(team_id, member_payloads),
-            daemon=True,
-        ).start()
-        return {"status": "confirmed", "team_id": team_id}
+def notify_match_confirmed(
+    team_id: str,
+    contest_title: str,
+    user_ids: list[str],
+    member_payloads: list[tuple[str, dict[str, Any], str]],
+) -> None:
+    """Run AFTER FastAPI commits the DB transaction so teammates never hit 404 on GET /api/teams/{id}."""
+    for uid_member in user_ids:
+        broker.publish_user(
+            uid_member,
+            "queue_confirmed",
+            {
+                "team_id": team_id,
+                "contest_title": contest_title,
+                "queue": {"status": "idle"},
+            },
+        )
+    threading.Thread(
+        target=_stream_personal_agent_onboarding,
+        args=(team_id, member_payloads),
+        daemon=True,
+    ).start()
 
 
 def extract_skill_labels(state: dict[str, Any]) -> list[str]:

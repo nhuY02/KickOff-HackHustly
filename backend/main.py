@@ -10,7 +10,7 @@ from typing import Annotated, Any
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import Depends, FastAPI, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, Depends, FastAPI, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
@@ -1046,11 +1046,27 @@ def team_queue_cancel(owner: Owner):
 
 
 @app.post("/api/teams/queue/{match_id}/respond")
-def team_queue_respond(match_id: str, body: inputs.QueueRespondInput, db: DB, owner: Owner):
+def team_queue_respond(
+    match_id: str,
+    body: inputs.QueueRespondInput,
+    db: DB,
+    owner: Owner,
+    background_tasks: BackgroundTasks,
+):
     teams.enabled()
     res = matchmaking.hub.respond(db, owner, match_id, body.accept)
     if res.get("status") == "confirmed" and res.get("team_id"):
         res["team"] = teams.WorkspaceTeam(db, owner, res["team_id"], lock=False).view()
+        notify_users = res.pop("_notify_users", [])
+        contest_title = res.pop("_contest_title", "")
+        member_payloads = res.pop("_member_payloads", [])
+        background_tasks.add_task(
+            matchmaking.notify_match_confirmed,
+            res["team_id"],
+            contest_title,
+            notify_users,
+            member_payloads,
+        )
     return res
 
 
