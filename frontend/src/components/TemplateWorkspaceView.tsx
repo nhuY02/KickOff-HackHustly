@@ -597,23 +597,29 @@ export function TemplateWorkspaceView({
             ) : (
               <h1 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{team.name}</h1>
             )}
-            <span className="badge badge-success">{TEAM_STATUS_LABELS[team.status]}</span>
-            <span className="badge badge-neutral">
+            <span className="badge badge-success" style={{ flexShrink: 0 }}>{TEAM_STATUS_LABELS[team.status]}</span>
+            <span className="badge badge-neutral" style={{ flexShrink: 0 }}>
               {isLeader ? 'Lead' : 'Thành viên'}
             </span>
             {topicConfirmed && team.topic ? (
-              <span className="badge badge-info" title={team.topic.title}>
-                <FileText size={11} /> {team.topic.title.length > 36 ? `${team.topic.title.slice(0, 36)}…` : team.topic.title}
+              <span
+                className="badge badge-info"
+                title={team.topic.title}
+                style={{ maxWidth: 230, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+              >
+                <FileText size={11} style={{ flexShrink: 0 }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{team.topic.title}</span>
               </span>
             ) : (
-              <span className="badge badge-warn">Chưa chốt đề tài</span>
+              <span className="badge badge-warn" style={{ flexShrink: 0 }}>Chưa chốt đề tài</span>
             )}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0, marginLeft: 'auto', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-sm"
+              style={{ whiteSpace: 'nowrap' }}
               onClick={() => setShowFinder(true)}
               title="Tìm thêm đồng đội hoặc lập nhóm cho cuộc thi khác"
             >
@@ -623,6 +629,7 @@ export function TemplateWorkspaceView({
               <button
                 type="button"
                 className="btn btn-sm"
+                style={{ whiteSpace: 'nowrap' }}
                 disabled={busy}
                 onClick={() => void onRefreshTeam()}
               >
@@ -632,15 +639,17 @@ export function TemplateWorkspaceView({
             <button
               type="button"
               className="btn btn-sm"
+              style={{ whiteSpace: 'nowrap' }}
               onClick={handleExportEvidence}
               title="Xuất phiếu minh chứng đóng góp nhóm (PDF A4)"
             >
-              <FileDown size={14} /> Xuất file minh chứng (PDF)
+              <FileDown size={14} /> Xuất PDF
             </button>
             {onLeaveWorkspaceTeam ? (
               <button
                 type="button"
                 className="btn btn-sm btn-danger"
+                style={{ whiteSpace: 'nowrap' }}
                 disabled={busy}
                 onClick={() => void onLeaveWorkspaceTeam(team.id)}
                 title="Rời nhóm hiện tại để ghép nhóm khác"
