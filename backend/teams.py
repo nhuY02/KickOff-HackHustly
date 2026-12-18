@@ -115,6 +115,10 @@ class WorkspaceTeam:
 
     def invalidate_drafts(self):
         self.state["drafts"].clear()
+        for record in self.active():
+            if record["tool"] == "save_team_plan":
+                record["executed"] = True
+                record["decision"] = "superseded"
         self.changed()
 
     def forget_analysis(self, user):
@@ -219,6 +223,9 @@ class WorkspaceTeam:
 
     def view(self):
         plan = self.plan
+        contributions = list(self.state["contributions"].values())
+        contributions.extend(dict(a["after"], status="pending") for a in self.active()
+                             if a["tool"] == "propose_contribution")
         return dict(
             id=self.team.id, name=self.team.name, contest_id=self.contest.id,
             contest_title=self.contest.title, status=self.team.status,
@@ -229,7 +236,7 @@ class WorkspaceTeam:
                      for u, m in self.members.items()],
             plan={k: v for k, v in plan.items() if k != "tasks"} if plan else None,
             tasks=self.backlog(), analysis=self.analysis(self.state["analyzed"]),
-            contributions=list(self.state["contributions"].values()),
+            contributions=contributions, contribution_status="Chưa tính" if not contributions else "Đã tính",
             pending_approvals=[approval_card(a) for a in self.active()
                                if self.actor in a["payload"]["reviewers"]])
 

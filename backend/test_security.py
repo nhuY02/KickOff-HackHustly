@@ -66,7 +66,7 @@ class SecurityTests(TestCase):
 
     def test_all_private_routes_require_session(self):
         routes = [r for r in app.routes if r.path.startswith(("/api/me/", "/api/agent/", "/api/teams"))]
-        self.assertEqual(len(routes), 29)
+        self.assertEqual(len(routes), 30)
         for route in routes:
             with self.subTest(path=route.path):
                 path = (

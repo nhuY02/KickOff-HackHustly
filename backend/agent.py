@@ -257,6 +257,7 @@ def build_profile_view(state: dict[str, Any]) -> dict[str, Any]:
         "competitions_history": meta["competitions_history"],
         "saved_competitions": meta.get("saved_competitions", []),
         "consent": state["consent_flags"],
+        "contributions": state.get("contributions", []),
     }
 
 
@@ -780,6 +781,8 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
         prompt += ("\nKhi người dùng hỏi về nhóm thi, chỉ dùng công cụ nhóm. "
                    "Phân tích thành viên bằng analyze_member. Khi lập kế hoạch phân công, "
                    "trình bản nháp bằng save_team_plan với đúng plan_id trả về. "
+                   "Để chốt đóng góp dùng propose_contribution. Thành viên xem đề xuất bằng get_team. "
+                   "Đưa đóng góp đã xác nhận vào hồ sơ bằng add_contribution_to_profile. "
                    "Không tự xác nhận thao tác, nhận định cá nhân hay tự tính điểm.")
     history = [] if progress else state.get("chat_history", [])[-6:]
     messages: list[dict[str, Any]] = [

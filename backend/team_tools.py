@@ -5,7 +5,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from pydantic import Field, ValidationError, field_validator
 
-from backend import llm
+from backend import contributions, llm
 from backend.approvals import pending
 from backend.db import settings
 from backend.evidence import uid
@@ -29,6 +29,8 @@ TOOLS = {
     "draft_team_plan": (Input, "Lập bản nháp phân công từ kỹ năng được phép dùng và thể lệ cuộc thi."),
     "save_team_plan": (SaveArgs, "Trình chủ nhóm duyệt bản nháp để tạo backlog mới. Dùng plan_id vừa nhận."),
     "report_task_done": (Input, "Đối chiếu cập nhật ở ô tiến độ với việc của người gửi và đề xuất xác nhận."),
+    "propose_contribution": (Input, "Chủ nhóm đề xuất tính điểm sau khi nộp bài. Mỗi người duyệt phần mình."),
+    "add_contribution_to_profile": (Input, "Đề xuất thêm đóng góp của chính mình vào hồ sơ và portfolio."),
 }
 
 SCHEMAS = [{"type": "function", "function": dict(name=name, description=desc,
@@ -154,7 +156,7 @@ def edit_note(edited):
 
 
 CLARIFY = "Bạn vừa hoàn thành việc nào? Hãy ghi rõ tên một việc được giao cho bạn trong backlog."
-SOLO = "Chưa có người xác nhận độc lập"
+SOLO = contributions.SOLO
 
 
 class Match(Input):
@@ -220,6 +222,10 @@ def approve_report(ctx, record, edited):
 
 
 def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
+    if name == "propose_contribution":
+        return contributions.propose(ctx, run_id, cards)
+    if name == "add_contribution_to_profile":
+        return contributions.request_publication(ctx, run_id, cards)
     if name == "report_task_done":
         return report(ctx, run_id, cards)
     if name == "get_team":
@@ -230,8 +236,11 @@ def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
         result = dict(status=ctx.team.status, members=[
             dict(member_id=u, role=m.role, cv_consent=m.cv_consent) for u, m in ctx.members.items()],
             tasks=[dict(id=t["id"], status=t["status"], assignee_id=t["assignee_id"]) for t in view["tasks"]])
-        review = [a for a in view["pending_approvals"] if a["tool"] == "report_task_done"]
+        review = [a for a in view["pending_approvals"]
+                  if a["tool"] in ("report_task_done", "propose_contribution")]
         if review and ctx.progress is None:
+            cards.extend(dict(type="contribution", **a["after"]) for a in review
+                         if a["tool"] == "propose_contribution")
             cards.extend(review)
             return result, "Có đề xuất đang chờ bạn duyệt.", "waiting_approval"
         return result, "Đã đọc nhóm và backlog.", None
@@ -260,6 +269,10 @@ def decide(ctx, approval_id, decision, edited):
         summary = approve_plan(ctx, record, edited)
     elif tool == "report_task_done":
         summary = approve_report(ctx, record, edited)
+    elif tool == "propose_contribution":
+        summary = contributions.confirm(ctx, record, edit_note(edited))
+    elif tool == "add_contribution_to_profile":
+        summary = contributions.publish(ctx, record, edit_note(edited))
     else:
         raise HTTPException(409, "Đề xuất không hợp lệ.")
     record["executed"] = True
@@ -269,7 +282,7 @@ def decide(ctx, approval_id, decision, edited):
     run = ctx.state["runs"].get(run_id)
     step = dict(tool=tool, status="ok", summary=summary)
     result = dict(id=run_id, status="done", steps=[step], cards=[dict(type="text", text=summary)])
-    if run:
+    if run and (run["author"] == ctx.actor or tool == "report_task_done"):
         run.update(status="done", cards=result["cards"])
     if run and run["author"] == ctx.actor:
         result["steps"] = run["steps"] + [step]

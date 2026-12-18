@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from starlette.exceptions import HTTPException
 
-from backend import agent, inputs, studies, team_tools, teams
+from backend import agent, contributions, inputs, studies, team_tools, teams
 from backend.db import Competition, DemoProfile, Workspace, engine, settings
 from backend.evidence import extract, initial_skills, public_commits, read_cv, set_skill, uid
 from backend.scoring import LABELS, ineligible_reason, recommend
@@ -437,7 +437,10 @@ def decide_agent_approval(approval_id: str, body: inputs.AgentApprovalDecision, 
 
 @app.get("/api/me/portfolio")
 def portfolio(owner: Owner):
-    return {"items": [s for s in owner.state["studies"].values() if s["approved"]]}
+    result = {"items": [s for s in owner.state["studies"].values() if s["approved"]]}
+    if owner.state.get("contributions"):
+        result["contributions"] = owner.state["contributions"]
+    return result
 
 
 @app.delete("/api/me/data", status_code=204)
@@ -489,6 +492,11 @@ def team_message(body: inputs.TeamMessage, ctx: TeamContext):
     ctx.progress = body.text
     return agent.run_agent("Đối chiếu cập nhật vừa gửi trong ô tiến độ với việc được giao cho tôi.",
                            ctx.owner.state, [], team=ctx)
+
+
+@app.post("/api/teams/{team_id}/submit")
+def team_submit(body: inputs.TeamSubmission, ctx: TeamContext):
+    return contributions.submit(ctx, str(body.submission_link))
 
 
 if __name__ == "__main__":

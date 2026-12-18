@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator
 
 Code = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[^\x00]*$")]
 Text = Annotated[str, StringConstraints(max_length=2000, pattern=r"^[^\x00]*$")]
@@ -61,6 +61,17 @@ class TeamConsent(Input):
 
 class TeamMessage(Input):
     text: Text = Field(min_length=1)
+
+
+class TeamSubmission(Input):
+    submission_link: HttpUrl
+
+    @field_validator("submission_link")
+    @classmethod
+    def no_credentials(cls, link):
+        if link.username or link.password:
+            raise ValueError("Liên kết không được chứa thông tin đăng nhập.")
+        return link
 
 
 class AgentApprovalDecision(Input):
