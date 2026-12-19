@@ -32,8 +32,9 @@
   --success-border: rgba(47, 107, 79, 0.32);
 
   --warning:        #B26B00;
+  --warning-text:   #8A5200;
   --warning-subtle: #F9F0DE;
-  --warning-border: rgba(178, 107, 0, 0.32);
+  --warning-border: rgba(178, 107, 0, 0.34);
 
   --danger:         #B3402F;
   --danger-subtle:  #F9EAE7;
@@ -80,7 +81,7 @@
   --status-success-text:  var(--success);
   --status-success-border:var(--success-border);
   --status-warn-bg:       var(--warning-subtle);
-  --status-warn-text:     var(--warning);
+  --status-warn-text:     var(--warning-text);
   --status-warn-border:   var(--warning-border);
   --status-danger-bg:     var(--danger-subtle);
   --status-danger-text:   var(--danger);
@@ -215,7 +216,7 @@ a:hover {
   font-size: var(--fs-xs);
   font-weight: 600;
   background: var(--warning-subtle);
-  color: var(--warning);
+  color: var(--warning-text);
   border: 1px solid var(--warning-border);
   white-space: nowrap;
 }
@@ -561,7 +562,7 @@ a:hover {
 
 .badge-warn {
   background: var(--warning-subtle);
-  color: var(--warning);
+  color: var(--warning-text);
   border-color: var(--warning-border);
 }
 
@@ -605,7 +606,7 @@ a:hover {
 .callout-warn {
   background: var(--warning-subtle);
   border-color: var(--warning-border);
-  color: var(--warning);
+  color: var(--warning-text);
 }
 
 .callout-danger {
