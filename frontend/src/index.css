@@ -6,34 +6,34 @@
   color-scheme: light;
 
   /* ===== BẢNG MÀU BẮT BUỘC (từ UI_REFINE.md) ===== */
-  --bg:             #F7F5EF;  /* kem nhạt, nền trang */
-  --surface:        #FFFFFF;  /* khối nổi bật */
-  --surface-muted:  #EFECE4;  /* nền phụ, hover */
+  --bg:             #F4F2EC;  /* nền trang */
+  --surface:        #FFFFFF;  /* card */
+  --surface-muted:  #ECE9E0;  /* hover, nền phụ */
   --surface-raised: var(--surface-muted);
   --surface-overlay:#FFFFFF;
-  --border:         #DAD5C9;
+  --border:         #D9D4C7;
   --border-strong:  #C5BFAF;
 
   /* ===== CHỮ (đạt WCAG AA trên --bg và --surface) ===== */
-  --text:           #1F2420;
-  --text-muted:     #5C645D;
+  --text:           #1B201C;  /* chữ chính, dùng cho cả thân bài */
+  --text-muted:     #55605A;  /* chỉ cho nhãn/meta */
 
   /* ===== MÀU NHẤN DUY NHẤT: XANH LÁ ĐẬM ===== */
   --accent:         #2F6B4F;
   --accent-hover:   #255740;
   --accent-text:    #FFFFFF;
-  --accent-soft:    #E3EEE8;
+  --accent-soft:    #E1EDE6;
   --accent-subtle:  var(--accent-soft);
   --accent-border:  rgba(47, 107, 79, 0.35);
 
   /* ===== TRẠNG THÁI ===== */
   --success:        #2F6B4F;
-  --success-subtle: #E3EEE8;
+  --success-subtle: #E1EDE6;
   --success-border: rgba(47, 107, 79, 0.32);
 
   --warning:        #B26B00;
-  --warning-text:   #8A5200;
-  --warning-subtle: #F9F0DE;
+  --warning-text:   #8A5200;  /* chữ AA trên nền warning-subtle */
+  --warning-subtle: #F7EFE0;
   --warning-border: rgba(178, 107, 0, 0.34);
 
   --danger:         #B3402F;
@@ -52,15 +52,15 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* ===== FONT & THANG 4 CỠ CHỮ ===== */
-  --font-heading: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  /* ===== MỘT HỌ FONT DUY NHẤT + 4 CỠ CHỮ ===== */
+  --font-heading: "Be Vietnam Pro", system-ui, sans-serif;
   --font-body:    "Be Vietnam Pro", system-ui, sans-serif;
   --font-mono:    "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --fs-xs: 0.75rem;    /* 12px — chú thích, metadata */
-  --fs-sm: 0.875rem;   /* 14px — nội dung chính, nút */
-  --fs-md: 1.0625rem;  /* 17px — tiêu đề section */
-  --fs-lg: 1.375rem;   /* 22px — tiêu đề trang / mục chính */
+  --fs-xs: 0.8125rem;  /* 13px — meta, nhãn */
+  --fs-sm: 0.9375rem;  /* 15px — thân bài */
+  --fs-md: 1.1875rem;  /* 19px — tiêu đề section & card */
+  --fs-lg: 1.75rem;    /* 28px — tiêu đề trang / hero */
 
   /* ===== BÓNG NHẸ (chỉ dùng cho lớp nổi) ===== */
   --shadow-sm: 0 1px 2px rgba(31, 36, 32, 0.08);
@@ -249,14 +249,15 @@ a:hover {
 }
 
 .brand-mark {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-family: var(--font-heading);
-  font-weight: 800;
-  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-size: var(--fs-xs);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -332,56 +333,69 @@ a:hover {
 .layout-2col {
   display: grid;
   grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
-  gap: var(--space-8);
+  gap: var(--space-6);
   align-items: start;
 }
 
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
-/* Thứ bậc container: tối đa 1 lớp, KHÔNG card trong card */
+/* Đúng 2 tầng container: --bg -> --surface (1px --border, bo 10px, padding 20–24px) */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-6);
   min-width: 0;
 }
 
 .card-hero {
+  background: var(--accent-soft);
+  border: none;
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  min-width: 0;
+}
+
+.comp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-6);
   min-width: 0;
 }
 
 .card-elevated {
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  padding: var(--space-4) 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
   min-width: 0;
 }
 
 .card-plain {
   background: transparent;
   border: none;
-  padding: var(--space-2) 0;
+  padding: 0;
   min-width: 0;
 }
 
-/* Sidebar hồ sơ liền nền trang */
+/* Sidebar hồ sơ: 1 card duy nhất */
 .profile-sidebar {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding-right: var(--space-6);
-  border-right: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
 }
 
 .sidebar-group {
@@ -392,11 +406,40 @@ a:hover {
 
 .section-label {
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-muted);
 }
 
-/* Danh sách phẳng ngăn bằng đường kẻ ngang mảnh */
+.info-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.info-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.info-kv-label {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.info-kv-value {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Danh sách phẳng ngăn bằng đường kẻ ngang mảnh (dùng khi không phải lưới 2 cột) */
 .editorial-list {
   display: flex;
   flex-direction: column;
@@ -419,10 +462,9 @@ a:hover {
 .kv-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding-top: var(--space-2);
+  gap: var(--space-2);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border);
-  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -433,48 +475,49 @@ a:hover {
   gap: var(--space-4);
 }
 
-/* Mục tiêu tham gia: chỉ mục đã chọn có nền đặc, chưa chọn text + gạch chân hover */
+/* Mục tiêu tham gia: đã chọn nền --accent-soft + chữ --accent đậm; chưa chọn viền --border */
 .goal-toggle {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  min-height: 32px;
   border-radius: var(--radius-sm);
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font-size: var(--fs-xs);
   font-weight: 500;
   cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .goal-toggle:hover:not(:disabled) {
-  color: var(--text);
-  text-decoration: underline;
+  background: var(--surface-muted);
 }
 
 .goal-toggle.active {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .goal-toggle.active:hover:not(:disabled) {
-  background: var(--accent-hover);
-  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
-/* ===== NÚT BẤM ===== */
+/* ===== NÚT BẤM (cao đồng nhất 40px, bo 6px) ===== */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  min-height: 36px;
+  padding: 0 var(--space-4);
+  height: 40px;
   border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: var(--fs-sm);
-  border: 1px solid var(--border-strong);
-  background: transparent;
+  font-size: var(--fs-xs);
+  border: 1px solid var(--border);
+  background: var(--surface);
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
@@ -482,8 +525,8 @@ a:hover {
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--surface-raised);
-  border-color: var(--text-muted);
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
 }
 
 .btn:disabled {
@@ -524,8 +567,8 @@ a:hover {
 }
 
 .btn-sm {
-  padding: var(--space-1) var(--space-3);
-  min-height: 32px;
+  padding: 0 var(--space-3);
+  height: 40px;
   font-size: var(--fs-xs);
 }
 
@@ -536,7 +579,7 @@ a:hover {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--surface-raised);
+  background: var(--surface-muted);
   color: var(--text);
   border-color: transparent;
 }
@@ -1245,11 +1288,11 @@ dialog.app-dialog::backdrop {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
   }
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .profile-sidebar {
-    padding-right: 0;
-    padding-bottom: var(--space-4);
-    border-right: none;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-4);
   }
   .header-inner {
     padding: var(--space-3) var(--space-4);

@@ -139,7 +139,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
         </h2>
 
         {profile.projects.length === 0 ? (
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+          <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text)' }}>
             Chưa có dự án nào được khai báo trên hồ sơ.
           </p>
         ) : (

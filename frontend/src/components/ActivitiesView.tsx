@@ -71,7 +71,7 @@ export function ActivitiesView({
         </div>
 
         {totalActiveTeams === 0 ? (
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+          <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text)' }}>
             Hiện không có đội thi nào đang hoạt động. Các cuộc thi đã nộp bài được chuyển vào mục{' '}
             <strong>Cuộc thi đã tham gia / tổ chức</strong> bên dưới.
           </p>

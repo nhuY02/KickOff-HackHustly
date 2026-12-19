@@ -230,16 +230,16 @@ export function HustlyHomeView({
 
   return (
     <div className="layout-2col">
-      {/* LEFT COLUMN: Flat seamless Profile Sidebar */}
+      {/* LEFT COLUMN: Single crisp white Profile Card */}
       <aside className="profile-sidebar">
         <section className="card-plain">
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
             <div
               style={{
-                width: 44,
-                height: 44,
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--surface-raised)',
+                width: 56,
+                height: 56,
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--surface-muted)',
                 color: 'var(--text)',
                 display: 'grid',
                 placeItems: 'center',
@@ -257,8 +257,9 @@ export function HustlyHomeView({
                   style={{
                     margin: 0,
                     fontSize: 'var(--fs-md)',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     lineHeight: 1.25,
+                    color: 'var(--text)',
                     minWidth: 0,
                   }}
                   title={profile.name}
@@ -272,18 +273,16 @@ export function HustlyHomeView({
                     onClick={() => setEditProfileOpen(true)}
                     title="Cập nhật thông tin hồ sơ cá nhân"
                   >
-                    <Pencil size={12} /> Sửa
+                    <Pencil size={13} /> Sửa
                   </button>
                 ) : null}
               </div>
               <div
                 style={{
-                  marginTop: '2px',
+                  marginTop: 'var(--space-1)',
                   fontSize: 'var(--fs-xs)',
+                  fontWeight: 500,
                   color: 'var(--text-muted)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
                 }}
               >
                 {profile.tribe}
@@ -291,40 +290,41 @@ export function HustlyHomeView({
             </div>
           </div>
 
-          <p className="prose-limit" style={{ margin: 'var(--space-3) 0', fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
+          <p className="prose-limit" style={{ margin: 'var(--space-4) 0', fontSize: 'var(--fs-sm)', color: 'var(--text)', lineHeight: 1.6 }}>
             {profile.bio}
           </p>
 
           <button
             type="button"
-            className="btn btn-sm"
-            style={{ width: '100%', marginBottom: 'var(--space-3)', whiteSpace: 'nowrap' }}
+            className="btn"
+            style={{ width: '100%', whiteSpace: 'nowrap' }}
             onClick={() => void handleShareProfile()}
             title="Sao chép liên kết hồ sơ mô phỏng"
           >
-            <Share2 size={13} />
+            <Share2 size={14} />
             {shareCopied ? 'Đã sao chép liên kết hồ sơ' : 'Share profile'}
           </button>
 
-          {/* Demographic / School / Social Info (no decorative leading icons) */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-1)',
-              paddingTop: 'var(--space-3)',
-              borderTop: '1px solid var(--border)',
-              fontSize: 'var(--fs-sm)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            <div>{profile.school}</div>
-            <div>{profile.province}</div>
-            <div className="tabular-nums">
-              {profile.gender} · {profile.dob}
+          {/* Labeled key–value info rows (no decorative leading icons) */}
+          <div className="sidebar-group info-kv-list">
+            <div className="info-kv-row">
+              <span className="info-kv-label">Trường</span>
+              <span className="info-kv-value">{profile.school || 'Chưa cập nhật'}</span>
+            </div>
+            <div className="info-kv-row">
+              <span className="info-kv-label">Khu vực</span>
+              <span className="info-kv-value">{profile.province || 'Chưa cập nhật'}</span>
+            </div>
+            <div className="info-kv-row">
+              <span className="info-kv-label">Giới tính</span>
+              <span className="info-kv-value">{profile.gender || 'Chưa cập nhật'}</span>
+            </div>
+            <div className="info-kv-row">
+              <span className="info-kv-label">Ngày sinh</span>
+              <span className="info-kv-value">{profile.dob || 'Chưa cập nhật'}</span>
             </div>
             <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', marginTop: 'var(--space-1)' }}>
-              * Không dùng để chấm điểm hay suy luận năm học.
+              Không dùng các trường trên để chấm điểm hay suy luận năm học.
             </div>
           </div>
 
@@ -557,8 +557,8 @@ export function HustlyHomeView({
         </section>
       </aside>
 
-      {/* RIGHT COLUMN: Simulated hustlyspace Feed — Competitions & Agent Quick Entry */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem', minWidth: 0 }}>
+      {/* RIGHT COLUMN: Section spacing 32px, 2-layer surfaces */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)', minWidth: 0 }}>
         {/* Action-oriented Onboarding Checklist (real state, auto-hides when complete) */}
         {(() => {
           const hasProfileBasics = profile.skillset.length > 0 && profile.domains.length > 0;
@@ -618,10 +618,7 @@ export function HustlyHomeView({
           const nextStepKey = steps.find((s) => !s.done)?.key;
 
           return (
-            <section
-              className="card-plain"
-              style={{ paddingBottom: 'var(--space-4)', borderBottom: '1px solid var(--border)' }}
-            >
+            <section className="card">
               <div
                 style={{
                   display: 'flex',
@@ -745,22 +742,22 @@ export function HustlyHomeView({
           );
         })()}
 
-        {/* Hero Callout: ONLY prominent solid-surface block on Home */}
+        {/* Hero Callout: ONLY prominent accent-soft block (no border) */}
         <section className="card-hero">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <div>
               <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 600, color: 'var(--accent)', marginBottom: 'var(--space-1)' }}>
                 Hustly AI Agent
               </div>
-              <h2 style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-lg)', fontWeight: 700, lineHeight: 1.25 }}>
+              <h2 style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-lg)', fontWeight: 700, lineHeight: 1.25, color: 'var(--text)' }}>
                 Đối chiếu hồ sơ, ghép nhóm và viết Case Study
               </h2>
-              <p className="prose-limit" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
+              <p className="prose-limit" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text)', lineHeight: 1.6 }}>
                 Trợ lý đọc hồ sơ bên trái, hỏi phần còn thiếu và{' '}
-                <strong style={{ color: 'var(--text)' }}>chờ bạn xác nhận</strong> trước khi sửa hồ sơ hay lưu vào Portfolio.
+                <strong>chờ bạn xác nhận</strong> trước khi sửa hồ sơ hay lưu vào Portfolio.
               </p>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-2)', width: '100%' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)', width: '100%' }}>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -780,68 +777,66 @@ export function HustlyHomeView({
           </div>
         </section>
 
-        {/* Competitions List (flat editorial list, hairline dividers, secondary buttons) */}
+        {/* Competitions Grid: 2 equal-height white cards per row */}
         <section id="section-competitions" className="card-plain">
-          <div style={{ marginBottom: 'var(--space-3)' }}>
+          <div style={{ marginBottom: 'var(--space-4)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-              <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+              <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--text)' }}>
                 Cuộc thi đang mở trên hustlyspace ({competitions.length})
               </h2>
               <span className="mock-pill" style={{ flexShrink: 0 }}>Dữ liệu giả lập</span>
             </div>
             <p className="prose-limit" style={{ margin: 'var(--space-1) 0 0', fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
-              Bấm “Xem mình còn thiếu gì?” trên từng cuộc thi để đối chiếu nhanh với hồ sơ.
+              Chọn cuộc thi để đối chiếu kỹ năng hoặc tìm đồng đội.
             </p>
           </div>
 
-          <div className="editorial-list">
+          <div className="grid-2">
             {competitions.map((comp) => (
-              <article key={comp.id} className="editorial-row">
-                <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
+              <article key={comp.id} className="comp-card">
+                <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
                   {comp.tags.join(' · ')}
                 </div>
 
-                <h3 style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 700, lineHeight: 1.25 }}>
+                <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' }}>
                   {comp.title}
                 </h3>
 
-                {comp.summary ? (
-                  <p className="prose-limit" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text-muted)', lineHeight: 1.55 }}>
-                    {comp.summary}
-                  </p>
-                ) : null}
-
-                <div className="kv-rows">
+                <div className="kv-rows" style={{ marginTop: 'auto' }}>
                   <div className="kv-row">
-                    <span style={{ color: 'var(--text-muted)' }}>Hạn nộp</span>
-                    <strong style={{ color: 'var(--text)', fontWeight: 600 }}>
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
+                      Hạn nộp
+                    </span>
+                    <strong style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text)' }}>
                       {comp.deadline.replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/, '$3/$2/$1')}
                     </strong>
                   </div>
                   <div className="kv-row">
-                    <span style={{ color: 'var(--text-muted)' }}>Giải thưởng</span>
-                    <strong style={{ color: 'var(--text)', fontWeight: 600, textAlign: 'right' }}>
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
+                      Giải thưởng
+                    </span>
+                    <strong style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text)', textAlign: 'right' }}>
                       {comp.prize}
                     </strong>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', paddingTop: 'var(--space-2)' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--border)' }}>
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn"
                     onClick={() => onAskAgent(`Mình thiếu gì để thi ${comp.title}?`)}
                   >
-                    <MessageSquare size={13} /> Xem mình còn thiếu gì?
+                    <MessageSquare size={14} /> Xem mình còn thiếu gì?
                   </button>
                   {onCreateTeam ? (
                     <button
                       type="button"
-                      className="btn btn-sm btn-ghost"
+                      className="btn btn-ghost"
                       disabled={loading}
                       onClick={() => void onCreateTeam(comp.id)}
                     >
-                      <Users size={13} /> Ghép nhóm
+                      <Users size={14} /> Ghép nhóm
                     </button>
                   ) : null}
                 </div>
