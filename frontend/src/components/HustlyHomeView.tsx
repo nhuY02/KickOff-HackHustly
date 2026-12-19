@@ -72,9 +72,29 @@ export function HustlyHomeView({
   const [formGender, setFormGender] = useState(profile.gender);
   const [formDob, setFormDob] = useState(profile.dob);
   const [formDomains, setFormDomains] = useState<string[]>(profile.domains);
+  const [customDomainInput, setCustomDomainInput] = useState('');
   const [formSkillsText, setFormSkillsText] = useState(profile.skillset.join(', '));
 
   const DOMAIN_CHOICES = ['Backend', 'Frontend', 'AI', 'Data', 'Marketing', 'Design', 'Business'];
+
+  const handleAddCustomDomain = () => {
+    const parts = customDomainInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    setFormDomains((prev) => {
+      const next = [...prev];
+      for (const p of parts) {
+        if (next.length >= 10) break;
+        if (!next.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+          next.push(p);
+        }
+      }
+      return next;
+    });
+    setCustomDomainInput('');
+  };
 
   useEffect(() => {
     setFormName(profile.name);
@@ -101,6 +121,17 @@ export function HustlyHomeView({
         .map((s) => s.trim())
         .filter(Boolean)
         .slice(0, 5);
+      const pendingCustomDomains = customDomainInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const mergedDomains = [...formDomains];
+      for (const d of pendingCustomDomains) {
+        if (mergedDomains.length >= 10) break;
+        if (!mergedDomains.some((existing) => existing.toLowerCase() === d.toLowerCase())) {
+          mergedDomains.push(d);
+        }
+      }
       await onUpdateProfile({
         name: formName.trim(),
         bio: formBio.trim(),
@@ -109,9 +140,10 @@ export function HustlyHomeView({
         province: formProvince.trim(),
         dob: formDob.trim(),
         gender: formGender.trim(),
-        domains: formDomains,
+        domains: mergedDomains,
         skillset,
       });
+      setCustomDomainInput('');
       setEditProfileOpen(false);
       setCvNotice('Đã lưu thông tin hồ sơ cá nhân của bạn xuống hệ thống.');
     } catch (err) {
@@ -833,8 +865,10 @@ export function HustlyHomeView({
               />
             </label>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.82rem' }}>
-            <span style={{ color: 'var(--text-secondary)' }}>Lĩnh vực quan tâm (chọn nhiều)</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.82rem' }}>
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Lĩnh vực quan tâm (chọn sẵn hoặc tự nhập thêm, tối đa 10)
+            </span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
               {DOMAIN_CHOICES.map((d) => {
                 const active = formDomains.includes(d);
@@ -845,7 +879,11 @@ export function HustlyHomeView({
                     className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
                     onClick={() =>
                       setFormDomains((prev) =>
-                        prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]
+                        prev.includes(d)
+                          ? prev.filter((x) => x !== d)
+                          : prev.length < 10
+                          ? [...prev, d]
+                          : prev
                       )
                     }
                   >
@@ -853,6 +891,44 @@ export function HustlyHomeView({
                   </button>
                 );
               })}
+              {formDomains
+                .filter((d) => !DOMAIN_CHOICES.includes(d))
+                .map((custom) => (
+                  <button
+                    key={custom}
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    title="Bấm để bỏ lĩnh vực này"
+                    onClick={() => setFormDomains((prev) => prev.filter((x) => x !== custom))}
+                  >
+                    {custom} ×
+                  </button>
+                ))}
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.15rem' }}>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Nhập lĩnh vực khác (vd: Mobile, IoT, Fintech, Robotics, Cybersecurity...)"
+                value={customDomainInput}
+                onChange={(e) => setCustomDomainInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomDomain();
+                  }
+                }}
+                disabled={savingProfile || formDomains.length >= 10}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ whiteSpace: 'nowrap' }}
+                disabled={savingProfile || !customDomainInput.trim() || formDomains.length >= 10}
+                onClick={handleAddCustomDomain}
+              >
+                + Thêm
+              </button>
             </div>
           </div>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.82rem' }}>
