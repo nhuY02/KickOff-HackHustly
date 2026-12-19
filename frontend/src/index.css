@@ -1321,4 +1321,10 @@ dialog.app-dialog::backdrop {
   .prototype-banner {
     padding: var(--space-2) var(--space-4);
   }
+  .main-nav {
+    gap: var(--space-3);
+  }
+  .nav-btn {
+    font-size: var(--fs-xs);
+  }
 }

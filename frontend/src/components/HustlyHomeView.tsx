@@ -824,7 +824,7 @@ export function HustlyHomeView({
                 <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--border)' }}>
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-sm"
                     onClick={() => onAskAgent(`Mình thiếu gì để thi ${comp.title}?`)}
                   >
                     <MessageSquare size={14} /> Xem mình còn thiếu gì?
@@ -832,7 +832,7 @@ export function HustlyHomeView({
                   {onCreateTeam ? (
                     <button
                       type="button"
-                      className="btn btn-ghost"
+                      className="btn btn-sm btn-ghost"
                       disabled={loading}
                       onClick={() => void onCreateTeam(comp.id)}
                     >
