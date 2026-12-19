@@ -66,6 +66,19 @@
   --shadow-sm: 0 1px 2px rgba(31, 36, 32, 0.08);
   --shadow-lg: 0 12px 32px rgba(31, 36, 32, 0.16);
 
+  /* ===== CHUYỂN ĐỘNG (STAGGERED REVEAL & INTERACTION HIGHLIGHT) ===== */
+  --motion-duration:      280ms;
+  --motion-duration-fast: 200ms;
+  --motion-highlight-dur: 420ms;
+  --motion-ease:          cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-offset-y:      8px;
+  --motion-stagger:       55ms;
+  /* Thứ tự ưu tiên khi vào trang (tổng phần nhìn thấy <= ~600ms) */
+  --reveal-delay-1: 0ms;    /* 1. Khối Hustly AI Agent */
+  --reveal-delay-2: 120ms;  /* 2. Danh sách cuộc thi */
+  --reveal-delay-3: 240ms;  /* 3. Sidebar hồ sơ */
+  --reveal-delay-4: 300ms;  /* 4. Phần phụ (Bắt đầu nhanh...) */
+
   /* ===== ALIAS TƯƠNG THÍCH ===== */
   --bg-canvas:            var(--bg);
   --bg-surface:           var(--surface);
@@ -1326,5 +1339,73 @@ dialog.app-dialog::backdrop {
   }
   .nav-btn {
     font-size: var(--fs-xs);
+  }
+}
+
+/* ===== HIỆU ỨNG XUẤT HIỆN TUẦN TỰ (ZERO-CLS, PROGRESSIVE ENHANCEMENT) ===== */
+@keyframes uiRevealIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-offset-y));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiSoftHighlight {
+  0% {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  100% {
+    background-color: var(--surface);
+    border-color: var(--border);
+  }
+}
+
+/* Mặc định LUÔN hiển thị (an toàn nếu JS lỗi hoặc không có IntersectionObserver) */
+.reveal {
+  opacity: 1;
+  transform: none;
+  will-change: auto;
+}
+
+/* Chỉ ẩn tạm khi JS xác nhận phần tử nằm dưới viewport chờ cuộn tới */
+.reveal.reveal-pending {
+  opacity: 0;
+  transform: translateY(var(--motion-offset-y));
+}
+
+/* Chạy đúng 1 lần, chỉ animate opacity và transform */
+.reveal.reveal-in {
+  animation: uiRevealIn var(--motion-duration) var(--motion-ease) both;
+  animation-delay: calc(var(--reveal-delay, 0ms) + (var(--reveal-index, 0) * var(--motion-stagger)));
+}
+
+/* Đã hiện xong thì giữ cố định, không chạy lại khi re-render */
+.reveal.reveal-done {
+  opacity: 1;
+  transform: none;
+}
+
+/* Highlight nhẹ khi người dùng tương tác vào 1 mục (không làm mờ phần khác) */
+.is-interacting {
+  animation: uiSoftHighlight var(--motion-highlight-dur) var(--motion-ease) 1;
+  border-color: var(--accent);
+}
+
+/* Tôn trọng prefers-reduced-motion: tắt mọi hiệu ứng, hiện nội dung ngay */
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal.reveal-pending,
+  .reveal.reveal-in,
+  .reveal.reveal-done,
+  .is-interacting {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

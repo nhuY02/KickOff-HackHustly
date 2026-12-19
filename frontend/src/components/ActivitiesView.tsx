@@ -1,6 +1,7 @@
 import { LogOut, MessageSquare, RefreshCw } from 'lucide-react';
 import type { Profile, Team, TeamMatch } from '../types';
 import { SourceBadge } from './SourceBadge';
+import { Reveal } from '../hooks/useReveal';
 
 interface ActivitiesViewProps {
   profile: Profile;
@@ -62,7 +63,7 @@ export function ActivitiesView({
       </div>
 
       {/* Joined Teams */}
-      <section className="card-plain">
+      <Reveal as="section" delay="var(--reveal-delay-1)" className="card-plain">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
           <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
             Đội thi đang tham gia ({totalActiveTeams})
@@ -197,10 +198,10 @@ export function ActivitiesView({
             ))}
           </div>
         )}
-      </section>
+      </Reveal>
 
       {/* Saved Competitions */}
-      <section className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+      <Reveal as="section" delay="var(--reveal-delay-2)" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
         <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
           Cuộc thi đã lưu &amp; nhắc hạn ({saved.length})
         </h2>
@@ -222,10 +223,10 @@ export function ActivitiesView({
             ))}
           </div>
         )}
-      </section>
+      </Reveal>
 
       {/* Competitions participated / organized */}
-      <section id="section-history" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+      <Reveal as="section" id="section-history" delay="var(--reveal-delay-3)" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
         <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
           Cuộc thi đã tham gia / tổ chức ({mergedHistory.length})
         </h2>
@@ -285,7 +286,7 @@ export function ActivitiesView({
             })}
           </div>
         )}
-      </section>
+      </Reveal>
     </div>
   );
 }

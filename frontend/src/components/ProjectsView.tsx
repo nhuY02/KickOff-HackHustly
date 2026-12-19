@@ -2,6 +2,7 @@ import { ExternalLink, FileDown, PenLine } from 'lucide-react';
 import type { CaseStudy, Profile } from '../types';
 import { exportPortfolioAsPdf } from '../utils/exportPortfolioPdf';
 import { SourceBadge } from './SourceBadge';
+import { Reveal } from '../hooks/useReveal';
 
 interface ProjectsViewProps {
   profile: Profile;
@@ -41,7 +42,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
       </div>
 
       {/* Approved Portfolio Case Studies (GET /me/portfolio) */}
-      <section className="card-plain">
+      <Reveal as="section" delay="var(--reveal-delay-1)" className="card-plain">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
           <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
             Portfolio Case Studies đã duyệt ({portfolio.length})
@@ -103,11 +104,11 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
             ))}
           </div>
         )}
-      </section>
+      </Reveal>
 
       {/* Team-Verified Contributions (if user approved adding to portfolio) */}
       {profile.contributions && profile.contributions.length > 0 ? (
-        <section className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+        <Reveal as="section" delay="var(--reveal-delay-2)" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
             <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
               Điểm đóng góp từ dự án nhóm ({profile.contributions.length})
@@ -129,11 +130,11 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
               </article>
             ))}
           </div>
-        </section>
+        </Reveal>
       ) : null}
 
       {/* Existing Profile Projects */}
-      <section id="section-projects" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+      <Reveal as="section" id="section-projects" delay="var(--reveal-delay-3)" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
         <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
           Dự án cá nhân trên hồ sơ ({profile.projects.length})
         </h2>
@@ -172,7 +173,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
             ))}
           </div>
         )}
-      </section>
+      </Reveal>
     </div>
   );
 }

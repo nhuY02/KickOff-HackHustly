@@ -16,6 +16,7 @@ import { API_BASE_URL, USE_MOCK } from '../api';
 import type { Competition, Consent, Goal, Profile } from '../types';
 import { GOAL_OPTIONS } from '../api/mockAgentData';
 import { ModalDialog } from './ModalDialog';
+import { Reveal, useInteractionHighlight } from '../hooks/useReveal';
 
 interface HustlyHomeViewProps {
   profile: Profile;
@@ -66,6 +67,7 @@ export function HustlyHomeView({
   const [cvNotice, setCvNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const { activeKey: highlightedKey, highlight: triggerHighlight, clearHighlight } = useInteractionHighlight();
   const [checklistCollapsed, setChecklistCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(`hustly_checklist_collapsed_${profile.id}`) === '1';
@@ -230,8 +232,8 @@ export function HustlyHomeView({
 
   return (
     <div className="layout-2col">
-      {/* LEFT COLUMN: Single crisp white Profile Card */}
-      <aside className="profile-sidebar">
+      {/* LEFT COLUMN: Single crisp white Profile Card (priority 3) */}
+      <Reveal as="aside" delay="var(--reveal-delay-3)" className="profile-sidebar">
         <section className="card-plain">
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
             <div
@@ -396,9 +398,15 @@ export function HustlyHomeView({
                     key={opt.value}
                     type="button"
                     aria-pressed={active}
-                    className={`goal-toggle ${active ? 'active' : ''}`}
+                    className={`goal-toggle ${active ? 'active' : ''} ${highlightedKey === `goal-${opt.value}` ? 'is-interacting' : ''}`}
                     disabled={loading}
-                    onClick={handleToggle}
+                    onAnimationEnd={() => {
+                      if (highlightedKey === `goal-${opt.value}`) clearHighlight();
+                    }}
+                    onClick={() => {
+                      triggerHighlight(`goal-${opt.value}`);
+                      handleToggle();
+                    }}
                   >
                     {opt.label}
                   </button>
@@ -555,7 +563,7 @@ export function HustlyHomeView({
             Xóa toàn bộ dữ liệu của tôi
           </button>
         </section>
-      </aside>
+      </Reveal>
 
       {/* RIGHT COLUMN: Section spacing 32px, 2-layer surfaces */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)', minWidth: 0 }}>
@@ -618,7 +626,7 @@ export function HustlyHomeView({
           const nextStepKey = steps.find((s) => !s.done)?.key;
 
           return (
-            <section className="card">
+            <Reveal as="section" delay="var(--reveal-delay-4)" className="card">
               <div
                 style={{
                   display: 'flex',
@@ -738,12 +746,12 @@ export function HustlyHomeView({
                   })}
                 </div>
               ) : null}
-            </section>
+            </Reveal>
           );
         })()}
 
-        {/* Hero Callout: ONLY prominent accent-soft block (no border) */}
-        <section className="card-hero">
+        {/* Hero Callout: ONLY prominent accent-soft block (priority 1) */}
+        <Reveal as="section" delay="var(--reveal-delay-1)" className="card-hero">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <div>
               <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 600, color: 'var(--accent)', marginBottom: 'var(--space-1)' }}>
@@ -775,11 +783,11 @@ export function HustlyHomeView({
               </button>
             </div>
           </div>
-        </section>
+        </Reveal>
 
-        {/* Competitions Grid: 2 equal-height white cards per row */}
+        {/* Competitions Grid: 2 equal-height white cards per row (priority 2, staggered) */}
         <section id="section-competitions" className="card-plain">
-          <div style={{ marginBottom: 'var(--space-4)' }}>
+          <Reveal delay="var(--reveal-delay-2)" style={{ marginBottom: 'var(--space-4)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
               <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--text)' }}>
                 Cuộc thi đang mở trên hustlyspace ({competitions.length})
@@ -789,58 +797,75 @@ export function HustlyHomeView({
             <p className="prose-limit" style={{ margin: 'var(--space-1) 0 0', fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
               Chọn cuộc thi để đối chiếu kỹ năng hoặc tìm đồng đội.
             </p>
-          </div>
+          </Reveal>
 
           <div className="grid-2">
-            {competitions.map((comp) => (
-              <article key={comp.id} className="comp-card">
-                <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
-                  {comp.tags.join(' · ')}
-                </div>
-
-                <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' }}>
-                  {comp.title}
-                </h3>
-
-                <div className="kv-rows" style={{ marginTop: 'auto' }}>
-                  <div className="kv-row">
-                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
-                      Hạn nộp
-                    </span>
-                    <strong style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text)' }}>
-                      {comp.deadline.replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/, '$3/$2/$1')}
-                    </strong>
+            {competitions.map((comp, idx) => (
+              <Reveal
+                key={comp.id}
+                as="article"
+                delay="var(--reveal-delay-2)"
+                index={idx % 2}
+                className={`comp-card ${highlightedKey === `comp-${comp.id}` ? 'is-interacting' : ''}`}
+                onAnimationEnd={() => {
+                  if (highlightedKey === `comp-${comp.id}`) clearHighlight();
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', flex: 1 }}>
+                  <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
+                    {comp.tags.join(' · ')}
                   </div>
-                  <div className="kv-row">
-                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
-                      Giải thưởng
-                    </span>
-                    <strong style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text)', textAlign: 'right' }}>
-                      {comp.prize}
-                    </strong>
-                  </div>
-                </div>
 
-                <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--border)' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => onAskAgent(`Mình thiếu gì để thi ${comp.title}?`)}
-                  >
-                    <MessageSquare size={14} /> Xem mình còn thiếu gì?
-                  </button>
-                  {onCreateTeam ? (
+                  <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' }}>
+                    {comp.title}
+                  </h3>
+
+                  <div className="kv-rows" style={{ marginTop: 'auto' }}>
+                    <div className="kv-row">
+                      <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
+                        Hạn nộp
+                      </span>
+                      <strong style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text)' }}>
+                        {comp.deadline.replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/, '$3/$2/$1')}
+                      </strong>
+                    </div>
+                    <div className="kv-row">
+                      <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
+                        Giải thưởng
+                      </span>
+                      <strong style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text)', textAlign: 'right' }}>
+                        {comp.prize}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--border)' }}>
                     <button
                       type="button"
-                      className="btn btn-sm btn-ghost"
-                      disabled={loading}
-                      onClick={() => void onCreateTeam(comp.id)}
+                      className="btn btn-sm"
+                      onClick={() => {
+                        triggerHighlight(`comp-${comp.id}`);
+                        onAskAgent(`Mình thiếu gì để thi ${comp.title}?`);
+                      }}
                     >
-                      <Users size={14} /> Ghép nhóm
+                      <MessageSquare size={14} /> Xem mình còn thiếu gì?
                     </button>
-                  ) : null}
+                    {onCreateTeam ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        disabled={loading}
+                        onClick={() => {
+                          triggerHighlight(`comp-${comp.id}`);
+                          void onCreateTeam(comp.id);
+                        }}
+                      >
+                        <Users size={14} /> Ghép nhóm
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </article>
+              </Reveal>
             ))}
           </div>
         </section>
