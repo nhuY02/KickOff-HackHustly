@@ -259,9 +259,7 @@ export function HustlyHomeView({
                     fontSize: 'var(--fs-md)',
                     fontWeight: 700,
                     lineHeight: 1.25,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
+                    minWidth: 0,
                   }}
                   title={profile.name}
                 >
