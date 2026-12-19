@@ -49,7 +49,7 @@ function PasswordRulesList({ password }: { password: string }) {
             display: 'flex',
             alignItems: 'center',
             gap: '0.32rem',
-            color: item.ok ? '#34d399' : 'var(--text-muted)',
+            color: item.ok ? 'var(--success)' : 'var(--text-muted)',
           }}
         >
           <Check size={12} style={{ opacity: item.ok ? 1 : 0.3, flexShrink: 0 }} />
@@ -252,7 +252,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
     >
       <div className="dialog-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <ShieldCheck size={18} color="#818cf8" />
+          <ShieldCheck size={18} color="var(--accent)" />
           <h3 className="dialog-title">{titles[mode]}</h3>
         </div>
         <button type="button" className="btn-icon" onClick={onClose} aria-label="Đóng">
@@ -344,7 +344,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#a5b4fc',
+                  color: 'var(--accent)',
                   fontSize: '0.78rem',
                   cursor: 'pointer',
                   padding: 0,
