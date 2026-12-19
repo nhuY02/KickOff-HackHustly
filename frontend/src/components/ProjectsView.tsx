@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, FileDown, FolderGit2, Sparkles } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileDown, FolderGit2, PenLine } from 'lucide-react';
 import type { CaseStudy, Profile } from '../types';
 import { exportPortfolioAsPdf } from '../utils/exportPortfolioPdf';
 import { SourceBadge } from './SourceBadge';
@@ -34,7 +34,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
             className="btn btn-primary"
             onClick={() => onAskAgent('Viết case study cho cuộc mình vừa thi')}
           >
-            <Sparkles size={15} />
+            <PenLine size={15} />
             Nhờ trợ lý AI viết Case Study mới
           </button>
         </div>
@@ -44,7 +44,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <CheckCircle2 size={18} color="#34d399" />
+            <CheckCircle2 size={18} color="var(--success)" />
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
               Portfolio Case Studies đã duyệt ({portfolio.length})
             </h2>
@@ -73,12 +73,8 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
                     ) : null}
                   </div>
                   {cs.tech_stack && cs.tech_stack.length > 0 ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      {cs.tech_stack.map((tech) => (
-                        <span key={tech} className="badge badge-info">
-                          {tech}
-                        </span>
-                      ))}
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      {cs.tech_stack.join(' · ')}
                     </div>
                   ) : null}
                 </div>
@@ -89,9 +85,9 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
                       key={`${cs.id}-claim-${idx}`}
                       style={{
                         padding: '0.65rem 0.8rem',
-                        borderRadius: '8px',
-                        background: 'var(--bg-canvas)',
-                        border: '1px solid var(--border-light)',
+                        borderRadius: 'var(--radius-sm)',
+                        background: 'var(--surface)',
+                        border: '1px solid var(--border)',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.3rem' }}>
@@ -126,7 +122,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
               <article key={c.id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                   <strong style={{ fontSize: '0.95rem' }}>{c.contest_title}</strong>
-                  <span className="mono" style={{ fontWeight: 800, color: c.score !== null ? '#34d399' : '#fbbf24' }}>
+                  <span className="mono" style={{ fontWeight: 700, color: c.score !== null ? 'var(--success)' : 'var(--warning)' }}>
                     {c.score !== null ? `${c.score}/100` : 'Chưa đủ dữ liệu'}
                   </span>
                 </div>
@@ -142,7 +138,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
       {/* Existing Profile Projects */}
       <section id="section-projects" className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <FolderGit2 size={18} color="#a5b4fc" />
+          <FolderGit2 size={18} color="var(--accent)" />
           <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
             Dự án cá nhân trên hồ sơ ({profile.projects.length})
           </h2>

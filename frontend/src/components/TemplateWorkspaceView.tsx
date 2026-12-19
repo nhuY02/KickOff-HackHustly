@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
-  Sparkles,
   UserPlus,
   Users,
   X,
@@ -270,7 +269,7 @@ export function TemplateWorkspaceView({
             className="card-elevated"
             style={{ padding: '0.75rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
           >
-            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#a5b4fc' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent)' }}>
               Nhóm bạn đang tham gia ({teams.length}):
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -298,7 +297,7 @@ export function TemplateWorkspaceView({
             className="card-elevated"
             style={{
               padding: '1.15rem 1.25rem',
-              borderColor: 'rgba(99, 102, 241, 0.55)',
+              borderColor: 'var(--accent-border)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -307,9 +306,9 @@ export function TemplateWorkspaceView({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0, flex: 1 }}>
-              <Loader2 size={20} className="spin" color="#818cf8" style={{ flexShrink: 0 }} />
+              <Loader2 size={20} className="spin" color="var(--accent)" style={{ flexShrink: 0 }} />
               <div>
-                <strong style={{ fontSize: '0.94rem', color: '#c7d2fe' }}>
+                <strong style={{ fontSize: '0.94rem', color: 'var(--accent)' }}>
                   Đang tìm đồng đội cho {queueState?.contest_title ?? 'cuộc thi'}...
                 </strong>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.18rem', lineHeight: 1.45 }}>
@@ -331,7 +330,7 @@ export function TemplateWorkspaceView({
         ) : qStatus === 'matched_pending' && queueState?.match_id ? (
           <div className="hitl-card" style={{ gap: '0.8rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: '0.95rem', color: '#fcd34d' }}>
+              <strong style={{ fontSize: '0.95rem', color: 'var(--warning)' }}>
                 Đã tìm thấy đồng đội cho {queueState.contest_title}!
               </strong>
               <span className="badge badge-warn">Chờ cả 2 xác nhận</span>
@@ -673,7 +672,7 @@ export function TemplateWorkspaceView({
             }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-              <Loader2 size={14} className="spin" color="#818cf8" />
+              <Loader2 size={14} className="spin" color="var(--accent)" />
               <span>
                 Đang tìm đồng đội cho cuộc thi <strong>{queueState.contest_title ?? 'khác'}</strong>...
               </span>
@@ -703,7 +702,7 @@ export function TemplateWorkspaceView({
             }}
           >
             <div style={{ fontSize: '0.82rem' }}>
-              <strong style={{ color: '#fcd34d' }}>
+              <strong style={{ color: 'var(--warning)' }}>
                 Đã tìm thấy đồng đội cho {queueState.contest_title}!
               </strong>{' '}
               <span style={{ color: 'var(--text-secondary)' }}>
@@ -790,7 +789,7 @@ export function TemplateWorkspaceView({
         <section className="card teammate-chat-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <MessageSquare size={18} color="#818cf8" />
+              <MessageSquare size={18} color="var(--accent)" />
               <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>
                 Phòng chat nhóm
               </h2>
@@ -804,7 +803,7 @@ export function TemplateWorkspaceView({
           {team.leader_elected === false && onElectLeader ? (
             <div className="hitl-card" style={{ gap: '0.55rem', padding: '0.75rem 0.9rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: '0.86rem', color: '#fcd34d' }}>
+                <strong style={{ fontSize: '0.86rem', color: 'var(--warning)' }}>
                   Nhóm mình chưa bầu Trưởng nhóm (Lead)
                 </strong>
                 <span className="badge badge-warn">
@@ -815,7 +814,7 @@ export function TemplateWorkspaceView({
                 Hãy chọn 1 bạn làm Trưởng nhóm để đại diện chốt đề tài, lập kế hoạch và nộp bài (chỉ cần 1 người bấm chốt).
               </div>
               {team.leader_vote_note ? (
-                <div style={{ fontSize: '0.78rem', color: '#fbbf24' }}>{team.leader_vote_note}</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--warning)' }}>{team.leader_vote_note}</div>
               ) : null}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                 {team.members.map((m) => {
@@ -843,10 +842,10 @@ export function TemplateWorkspaceView({
             <form
               onSubmit={(e) => void handleTopicSubmit(e)}
               className="card-elevated"
-              style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', borderColor: 'rgba(129, 140, 248, 0.4)' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', borderColor: 'var(--accent-border)' }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: '0.86rem', color: '#c7d2fe' }}>
+                <strong style={{ fontSize: '0.86rem', color: 'var(--accent)' }}>
                   Nhập hoặc tải lên tệp đề tài của nhóm
                 </strong>
                 <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
@@ -935,7 +934,7 @@ export function TemplateWorkspaceView({
                       color: 'var(--text-muted)',
                     }}
                   >
-                    <strong style={{ color: isAssistant ? '#a5b4fc' : 'var(--text-secondary)' }}>
+                    <strong style={{ color: isAssistant ? 'var(--accent)' : 'var(--text-secondary)' }}>
                       {msg.sender_name || (isAssistant ? 'Hustly AI Agent' : msg.sender_id)}
                     </strong>
                     {!isAssistant && badge ? (
@@ -947,17 +946,18 @@ export function TemplateWorkspaceView({
                   <div
                     style={{
                       padding: '0.6rem 0.85rem',
-                      borderRadius: isMe ? '12px 12px 4px 12px' : '12px 12px 12px 4px',
+                      borderRadius: 'var(--radius-md)',
                       background: isMe
-                        ? 'var(--brand-primary)'
+                        ? 'var(--accent)'
                         : isAssistant
-                        ? 'var(--bg-elevated)'
-                        : '#1b2438',
-                      border: isMe ? 'none' : '1px solid var(--border-light)',
-                      color: '#ffffff',
+                        ? 'var(--surface)'
+                        : 'var(--surface-raised)',
+                      border: isMe ? 'none' : '1px solid var(--border)',
+                      color: isMe ? 'var(--accent-text)' : 'var(--text)',
                       fontSize: '0.84rem',
                       lineHeight: 1.5,
                       whiteSpace: 'pre-wrap',
+                      fontWeight: isMe ? 600 : 400,
                       opacity: !isAssistant && msg.category === 'noise' ? 0.72 : 1,
                     }}
                   >
@@ -975,9 +975,10 @@ export function TemplateWorkspaceView({
                   alignSelf: 'flex-end',
                   maxWidth: '90%',
                   padding: '0.6rem 0.85rem',
-                  borderRadius: '12px 12px 4px 12px',
-                  background: 'var(--brand-primary)',
-                  color: '#ffffff',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent)',
+                  color: 'var(--accent-text)',
+                  fontWeight: 600,
                   fontSize: '0.84rem',
                 }}
               >
@@ -997,16 +998,16 @@ export function TemplateWorkspaceView({
                   gap: '0.5rem',
                   padding: '0.35rem 0.65rem',
                   borderRadius: '999px',
-                  background: 'rgba(99, 102, 241, 0.12)',
-                  border: '1px solid rgba(129, 140, 248, 0.28)',
+                  background: 'var(--accent-subtle)',
+                  border: '1px solid var(--accent-border)',
                   alignSelf: 'flex-start',
                   maxWidth: '100%',
                   fontSize: '0.8rem',
                   fontWeight: 500,
-                  color: '#a5b4fc',
+                  color: 'var(--accent)',
                 }}
               >
-                <Loader2 size={13} className="spin" color="#818cf8" style={{ flexShrink: 0 }} />
+                <Loader2 size={13} className="spin" color="var(--accent)" style={{ flexShrink: 0 }} />
                 <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {streamStatusText}
                 </span>
@@ -1022,10 +1023,10 @@ export function TemplateWorkspaceView({
                   flexDirection: 'column',
                   gap: '0.55rem',
                   marginTop: '0.2rem',
-                  borderColor: 'rgba(129, 140, 248, 0.5)',
+                  borderColor: 'var(--accent-border)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, color: '#c7d2fe' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent)' }}>
                   <Bot size={14} /> Trợ lý AI hỏi thăm nhóm
                 </div>
                 <div style={{ fontSize: '0.82rem', lineHeight: 1.45 }}>
@@ -1041,7 +1042,7 @@ export function TemplateWorkspaceView({
                       void onSummarizeDiscussion(team.id, '');
                     }}
                   >
-                    <Sparkles size={13} /> Đã xong — AI tổng hợp ngay
+                    <MessageSquare size={13} /> Đã xong — AI tổng hợp ngay
                   </button>
                   <button
                     type="button"
@@ -1062,8 +1063,8 @@ export function TemplateWorkspaceView({
             {team.topic_draft ? (
               <div className="hitl-card" style={{ gap: '0.65rem', marginTop: '0.2rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: '0.88rem', color: '#fcd34d', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Sparkles size={14} /> Bước 1 · Đề tài &amp; Gợi ý Tech Stack (Bản #{team.topic_draft.revision})
+                  <strong style={{ fontSize: '0.88rem', color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <MessageSquare size={14} /> Bước 1 · Đề tài &amp; Gợi ý Tech Stack (Bản #{team.topic_draft.revision})
                   </strong>
                   <span className="badge badge-warn">Xem &amp; Chốt trước khi chia việc</span>
                 </div>
@@ -1080,7 +1081,7 @@ export function TemplateWorkspaceView({
                   ) : null}
                   {team.topic_draft.suggested_tech.length > 0 ? (
                     <div>
-                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#a5b4fc', marginBottom: '0.25rem' }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent)', marginBottom: '0.25rem' }}>
                         Gợi ý công nghệ / Tech Stack phù hợp với nhóm:
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
@@ -1242,7 +1243,7 @@ export function TemplateWorkspaceView({
                     }
                   }}
                 >
-                  {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
+                  {busy ? <Loader2 size={13} className="spin" /> : <MessageSquare size={13} />}
                   {topicConfirmed ? 'AI đọc hồ sơ & chia việc' : 'AI tổng hợp đề tài & Tech Stack'}
                 </button>
               );
@@ -1307,8 +1308,8 @@ export function TemplateWorkspaceView({
                 style={{ padding: '0.6rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#a5b4fc', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                    {streamStatusText ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />}
+                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    {streamStatusText ? <Loader2 size={12} className="spin" /> : <MessageSquare size={12} />}
                     AI tổng hợp từ thảo luận
                   </span>
                   <button
@@ -1321,7 +1322,7 @@ export function TemplateWorkspaceView({
                   </button>
                 </div>
                 {streamStatusText ? (
-                  <div style={{ fontSize: '0.72rem', color: '#a5b4fc', lineHeight: 1.35 }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--accent)', lineHeight: 1.35 }}>
                     {streamStatusText}
                   </div>
                 ) : null}
@@ -1369,7 +1370,7 @@ export function TemplateWorkspaceView({
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <ClipboardList size={15} color="#a5b4fc" />
+                  <ClipboardList size={15} color="var(--accent)" />
                   <h2 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800 }}>
                     Bảng công việc (Sheet)
                   </h2>
@@ -1420,9 +1421,9 @@ export function TemplateWorkspaceView({
                                 alignItems: 'center',
                                 color:
                                   task.status === 'done'
-                                    ? '#34d399'
+                                    ? 'var(--success)'
                                     : task.status === 'pending_done'
-                                    ? '#fbbf24'
+                                    ? 'var(--warning)'
                                     : 'var(--text-muted)',
                               }}
                             >
@@ -1482,7 +1483,7 @@ export function TemplateWorkspaceView({
             <div className="teammate-sidebar-body">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Users size={15} color="#818cf8" />
+                  <Users size={15} color="var(--accent)" />
                   <h2 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800 }}>
                     Thành viên ({team.members.length})
                   </h2>
@@ -1545,7 +1546,7 @@ export function TemplateWorkspaceView({
                             checked={member.cv_consent}
                             disabled={busy}
                             onChange={(e) => void onToggleMyCvConsent(team.id, e.target.checked)}
-                            style={{ accentColor: '#6366f1', width: 13, height: 13 }}
+                            style={{ accentColor: 'var(--accent)', width: 13, height: 13 }}
                           />
                           <span>Cho phép AI đọc CV của tôi</span>
                         </label>
@@ -1617,7 +1618,7 @@ export function TemplateWorkspaceView({
             <div className="teammate-sidebar-body">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Award size={15} color="#fbbf24" />
+                  <Award size={15} color="var(--warning)" />
                   <h2 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800 }}>
                     Nộp bài &amp; Điểm đóng góp
                   </h2>
@@ -1670,7 +1671,7 @@ export function TemplateWorkspaceView({
                         <div key={c.user_id} className="card-elevated" style={{ padding: '0.55rem 0.65rem' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <strong style={{ fontSize: '0.8rem' }}>{getMemberName(c.user_id)}</strong>
-                            <span className="mono" style={{ fontWeight: 800, color: c.score !== null ? '#34d399' : '#fbbf24' }}>
+                            <span className="mono" style={{ fontWeight: 800, color: c.score !== null ? 'var(--success)' : 'var(--warning)' }}>
                               {c.score !== null ? `${c.score}/100` : 'Chưa đủ dữ liệu'}
                             </span>
                           </div>
@@ -1695,7 +1696,7 @@ export function TemplateWorkspaceView({
                           )
                         }
                       >
-                        <Sparkles size={13} /> Đề xuất điểm đóng góp
+                        <MessageSquare size={13} /> Đề xuất điểm đóng góp
                       </button>
                     ) : null}
                     <button

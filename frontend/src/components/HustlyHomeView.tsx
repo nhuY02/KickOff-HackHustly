@@ -10,10 +10,10 @@ import {
   FileUp,
   GraduationCap,
   MapPin,
+  MessageSquare,
   Pencil,
   Share2,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Trophy,
   User as UserIcon,
@@ -97,7 +97,7 @@ export function HustlyHomeView({
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const prevOutline = el.style.outline;
     const prevOffset = el.style.outlineOffset;
-    el.style.outline = '2px solid #818cf8';
+    el.style.outline = '2px solid var(--accent)';
     el.style.outlineOffset = '4px';
     window.setTimeout(() => {
       el.style.outline = prevOutline;
@@ -243,14 +243,17 @@ export function HustlyHomeView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: 0 }}>
             <div
               style={{
-                width: 52,
-                height: 52,
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)',
+                width: 48,
+                height: 48,
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--surface-raised)',
+                border: '1px solid var(--border)',
+                color: 'var(--text)',
                 display: 'grid',
                 placeItems: 'center',
-                fontWeight: 800,
-                fontSize: '1.25rem',
+                fontFamily: 'var(--font-heading)',
+                fontWeight: 700,
+                fontSize: '1.2rem',
                 flexShrink: 0,
               }}
             >
@@ -290,7 +293,7 @@ export function HustlyHomeView({
                   gap: '0.35rem',
                   marginTop: '0.25rem',
                   fontSize: '0.8rem',
-                  color: '#a5b4fc',
+                  color: 'var(--text-muted)',
                 }}
               >
                 <Users size={13} style={{ flexShrink: 0 }} />
@@ -329,15 +332,15 @@ export function HustlyHomeView({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <GraduationCap size={14} color="#94a3b8" />
+              <GraduationCap size={14} color="var(--text-muted)" />
               <span>{profile.school}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <MapPin size={14} color="#94a3b8" />
+              <MapPin size={14} color="var(--text-muted)" />
               <span>{profile.province}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <UserIcon size={14} color="#94a3b8" />
+              <UserIcon size={14} color="var(--text-muted)" />
               <span>
                 Giới tính: {profile.gender} · Ngày sinh: {profile.dob}
               </span>
@@ -366,32 +369,26 @@ export function HustlyHomeView({
           ) : null}
 
           {/* Domains (multi-select) */}
-          <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Chuyên môn
-              </span>
+          <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border)' }}>
+            <div className="section-label" style={{ marginBottom: '0.35rem' }}>
+              Chuyên môn
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-              {profile.domains.map((d) => (
-                <span key={d} className="badge badge-info">
-                  {d}
-                </span>
-              ))}
+            <div style={{ fontSize: '0.84rem', color: 'var(--text)' }}>
+              {profile.domains.join(' · ') || 'Chưa cập nhật'}
             </div>
           </div>
 
           {/* Skillset (max 5, source self) */}
-          <div id="section-profile-skills" style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
+          <div id="section-profile-skills" style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Skillset ({profile.skillset.length}/5)
+              <span className="section-label">
+                Kỹ năng ({profile.skillset.length}/5)
               </span>
-              <span className="badge badge-neutral">tối đa 5</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Tối đa 5</span>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
               {profile.skillset.map((skill) => (
-                <span key={skill} className="badge badge-success">
+                <span key={skill} className="chip">
                   {skill}
                 </span>
               ))}
@@ -399,9 +396,9 @@ export function HustlyHomeView({
           </div>
 
           {/* Multi-Select Goal Selector for Personalization */}
-          <div style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
+          <div style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+              <span className="section-label">
                 Mục tiêu tham gia
               </span>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Chọn nhiều</span>
@@ -441,7 +438,7 @@ export function HustlyHomeView({
           {/* CV Upload / Link */}
           <div id="section-cv-upload" style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.45rem' }}>
-              <FileText size={14} color="#a5b4fc" />
+              <FileText size={14} color="var(--accent)" />
               <span>Hồ sơ CV</span>
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', overflowWrap: 'anywhere' }}>
@@ -467,7 +464,7 @@ export function HustlyHomeView({
         {/* Privacy & Data Consent */}
         <section className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.6rem' }}>
-            <ShieldCheck size={17} color="#34d399" />
+            <ShieldCheck size={17} color="var(--success)" />
             <h2 style={{ margin: 0, fontSize: '0.95rem' }}>Quyền riêng tư &amp; Dữ liệu</h2>
           </div>
 
@@ -483,7 +480,7 @@ export function HustlyHomeView({
                 checked={profile.consent.read_cv}
                 disabled={loading}
                 onChange={(e) => void handleConsentToggle('read_cv', e.target.checked)}
-                style={{ accentColor: '#6366f1', width: 16, height: 16, marginTop: '2px', flexShrink: 0 }}
+                style={{ accentColor: 'var(--accent)', width: 16, height: 16, marginTop: '2px', flexShrink: 0 }}
               />
               <span>Cho phép trợ lý AI đọc CV của tôi</span>
             </label>
@@ -494,7 +491,7 @@ export function HustlyHomeView({
                 checked={profile.consent.read_github}
                 disabled={loading}
                 onChange={(e) => void handleConsentToggle('read_github', e.target.checked)}
-                style={{ accentColor: '#6366f1', width: 16, height: 16, marginTop: '2px', flexShrink: 0 }}
+                style={{ accentColor: 'var(--accent)', width: 16, height: 16, marginTop: '2px', flexShrink: 0 }}
               />
               <span>Cho phép trợ lý AI xem dự án GitHub công khai</span>
             </label>
@@ -658,9 +655,9 @@ export function HustlyHomeView({
             <section
               className="card"
               style={{
-                padding: '0.85rem 1.05rem',
-                borderColor: 'rgba(99, 102, 241, 0.3)',
-                background: 'linear-gradient(180deg, rgba(23, 29, 44, 0.92) 0%, rgba(17, 21, 32, 0.96) 100%)',
+                padding: '0.85rem 1rem',
+                borderColor: 'var(--border)',
+                background: 'var(--surface)',
               }}
             >
               <div
@@ -679,9 +676,9 @@ export function HustlyHomeView({
                   <div
                     style={{
                       width: '110px',
-                      height: '5px',
-                      borderRadius: '999px',
-                      background: 'rgba(255,255,255,0.08)',
+                      height: '4px',
+                      borderRadius: '2px',
+                      background: 'var(--border)',
                       overflow: 'hidden',
                     }}
                   >
@@ -689,13 +686,13 @@ export function HustlyHomeView({
                       style={{
                         width: `${percent}%`,
                         height: '100%',
-                        borderRadius: '999px',
-                        background: 'linear-gradient(90deg, #6366f1, #34d399)',
+                        borderRadius: '2px',
+                        background: 'var(--accent)',
                         transition: 'width 0.25s ease',
                       }}
                     />
                   </div>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#a5b4fc' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent)' }}>
                     {doneCount}/{steps.length}
                   </span>
                 </div>
@@ -741,38 +738,38 @@ export function HustlyHomeView({
                           justifyContent: 'space-between',
                           gap: '0.5rem',
                           padding: '0.6rem 0.72rem',
-                          borderRadius: '10px',
+                          borderRadius: 'var(--radius-sm)',
                           minWidth: 0,
                           background: step.done
-                            ? 'rgba(16, 185, 129, 0.08)'
+                            ? 'var(--success-subtle)'
                             : isNext
-                              ? 'rgba(99, 102, 241, 0.14)'
-                              : 'rgba(9, 11, 16, 0.6)',
+                              ? 'var(--accent-subtle)'
+                              : 'var(--bg)',
                           border: step.done
-                            ? '1px solid rgba(52, 211, 153, 0.25)'
+                            ? '1px solid var(--success-border)'
                             : isNext
-                              ? '1px solid rgba(129, 140, 248, 0.55)'
-                              : '1px solid var(--border-light)',
-                          transition: 'border-color 0.2s ease, background 0.2s ease',
+                              ? '1px solid var(--accent-border)'
+                              : '1px solid var(--border)',
+                          transition: 'border-color 0.2s ease, background-color 0.2s ease',
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
                           <span style={{ flexShrink: 0, display: 'inline-flex' }}>
                             {step.done ? (
-                              <CheckCircle2 size={15} color="#34d399" />
+                              <CheckCircle2 size={15} color="var(--success)" />
                             ) : (
-                              <Circle size={15} color={isNext ? '#a5b4fc' : 'var(--text-muted)'} />
+                              <Circle size={15} color={isNext ? 'var(--accent)' : 'var(--text-muted)'} />
                             )}
                           </span>
                           <span
                             style={{
                               fontSize: '0.8rem',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               color: step.done
-                                ? '#cbd5e1'
+                                ? 'var(--text)'
                                 : isNext
-                                  ? '#ffffff'
-                                  : 'var(--text-secondary)',
+                                  ? 'var(--text)'
+                                  : 'var(--text-muted)',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
@@ -784,7 +781,7 @@ export function HustlyHomeView({
                         </div>
 
                         {step.done ? (
-                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#34d399', paddingLeft: '1.3rem' }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--success)', paddingLeft: '1.3rem' }}>
                             Đã xong
                           </span>
                         ) : (
@@ -815,23 +812,21 @@ export function HustlyHomeView({
         <section
           className="card"
           style={{
-            background: 'linear-gradient(135deg, rgba(79,70,229,0.22) 0%, rgba(17,21,32,0.95) 65%)',
-            borderColor: 'rgba(99,102,241,0.45)',
+            background: 'var(--surface)',
+            borderColor: 'var(--border)',
           }}
         >
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.85rem' }}>
             <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.35rem' }}>
-                <span className="badge badge-info">
-                  <Sparkles size={12} /> Hustly AI Agent
-                </span>
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent)', marginBottom: '0.25rem' }}>
+                Hustly AI Agent
               </div>
-              <h2 style={{ margin: '0 0 0.3rem', fontSize: '1.25rem', fontWeight: 800 }}>
-                Đồng hành thi đấu &amp; xây Portfolio ngay trên hồ sơ của bạn
+              <h2 style={{ margin: '0 0 0.3rem', fontSize: '1.22rem', fontWeight: 700 }}>
+                Đối chiếu hồ sơ, ghép nhóm và viết Case Study
               </h2>
-              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                Trợ lý đọc sẵn hồ sơ bên trái, đối chiếu với yêu cầu cuộc thi, chỉ hỏi đúng thông tin còn thiếu
-                và <strong>luôn dừng xin bạn xác nhận</strong> trước khi cập nhật hồ sơ hay lưu vào Portfolio.
+              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                Trợ lý đọc hồ sơ bên trái, hỏi phần còn thiếu và{' '}
+                <strong>chờ bạn xác nhận</strong> trước khi sửa hồ sơ hay lưu vào Portfolio.
               </p>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
@@ -840,7 +835,7 @@ export function HustlyHomeView({
                 className="btn btn-primary"
                 onClick={() => onAskAgent('Cuộc thi nào hợp với mình?')}
               >
-                <Sparkles size={15} />
+                <MessageSquare size={15} />
                 Hỏi trợ lý AI: Cuộc thi nào hợp?
               </button>
               <button
@@ -959,7 +954,7 @@ export function HustlyHomeView({
                           color: 'var(--text-muted)',
                         }}
                       >
-                        <Trophy size={13} color="#fbbf24" /> Giải thưởng
+                        <Trophy size={13} color="var(--warning)" /> Giải thưởng
                       </span>
                       <strong
                         style={{
@@ -981,7 +976,7 @@ export function HustlyHomeView({
                       style={{ flex: '1 1 130px' }}
                       onClick={() => onAskAgent(`Mình thiếu gì để thi ${comp.title}?`)}
                     >
-                      <Sparkles size={13} /> Xem mình còn thiếu gì?
+                      <MessageSquare size={13} /> Xem mình còn thiếu gì?
                     </button>
                     {onCreateTeam ? (
                       <button

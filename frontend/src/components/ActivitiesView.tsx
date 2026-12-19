@@ -65,7 +65,7 @@ export function ActivitiesView({
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Users size={18} color="#818cf8" />
+            <Users size={18} color="var(--accent)" />
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
               Đội thi đang tham gia ({totalActiveTeams})
             </h2>
@@ -205,7 +205,7 @@ export function ActivitiesView({
       {/* Saved Competitions (mutated via HITL save_competition) */}
       <section className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <Bookmark size={18} color="#fbbf24" />
+          <Bookmark size={18} color="var(--warning)" />
           <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
             Cuộc thi đã lưu &amp; nhắc hạn ({saved.length})
           </h2>
@@ -221,7 +221,7 @@ export function ActivitiesView({
             {saved.map((item) => (
               <div key={item.competition_id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                 <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{item.title}</div>
-                <div style={{ fontSize: '0.8rem', color: '#fbbf24', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                   <Calendar size={13} /> Nhắc trước hạn nộp: {item.reminder_at}
                 </div>
               </div>
@@ -233,7 +233,7 @@ export function ActivitiesView({
       {/* Competitions participated / organized */}
       <section id="section-history" className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <Trophy size={18} color="#34d399" />
+          <Trophy size={18} color="var(--success)" />
           <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
             Cuộc thi đã tham gia / tổ chức ({mergedHistory.length})
           </h2>
