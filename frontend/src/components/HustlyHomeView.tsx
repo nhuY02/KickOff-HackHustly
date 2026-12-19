@@ -1,6 +1,10 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Circle,
   ExternalLink,
   FileText,
   FileUp,
@@ -42,6 +46,10 @@ interface HustlyHomeViewProps {
   onDeleteAllData: () => Promise<void>;
   onAskAgent: (prompt: string) => void;
   onCreateTeam?: (contestId: string) => Promise<void>;
+  onOpenTeammate?: () => void;
+  portfolioCount?: number;
+  joinedCount?: number;
+  hasAgentRuns?: boolean;
 }
 
 export function HustlyHomeView({
@@ -56,11 +64,46 @@ export function HustlyHomeView({
   onDeleteAllData,
   onAskAgent,
   onCreateTeam,
+  onOpenTeammate,
+  portfolioCount = 0,
+  joinedCount = 0,
+  hasAgentRuns = false,
 }: HustlyHomeViewProps) {
   const [shareCopied, setShareCopied] = useState(false);
   const [cvNotice, setCvNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [checklistCollapsed, setChecklistCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(`hustly_checklist_collapsed_${profile.id}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleChecklist = () => {
+    setChecklistCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(`hustly_checklist_collapsed_${profile.id}`, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const focusSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const prevOutline = el.style.outline;
+    const prevOffset = el.style.outlineOffset;
+    el.style.outline = '2px solid #818cf8';
+    el.style.outlineOffset = '4px';
+    window.setTimeout(() => {
+      el.style.outline = prevOutline;
+      el.style.outlineOffset = prevOffset;
+    }, 2200);
+  };
   const isNewAccount =
     profile.id.startsWith('acc-') && !profile.bio && profile.skillset.length === 0 && !profile.school;
   const [editProfileOpen, setEditProfileOpen] = useState<boolean>(() => isNewAccount);
@@ -396,7 +439,7 @@ export function HustlyHomeView({
           </div>
 
           {/* CV Upload / Link */}
-          <div style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
+          <div id="section-cv-upload" style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.45rem' }}>
               <FileText size={14} color="#a5b4fc" />
               <span>Hồ sơ CV</span>
@@ -553,6 +596,201 @@ export function HustlyHomeView({
 
       {/* RIGHT COLUMN: Simulated hustlyspace Feed — Competitions & Agent Quick Entry */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem', minWidth: 0 }}>
+        {/* Action-oriented Onboarding Checklist (real state, auto-hides when complete) */}
+        {(() => {
+          const hasProfileBasics = profile.skillset.length > 0 && profile.domains.length > 0;
+          const hasEvidence = Boolean(
+            profile.cv_filename || profile.cv_url || profile.github_connected?.username
+          );
+          const hasSavedOrAsked =
+            hasAgentRuns ||
+            (profile.saved_competitions?.length ?? 0) > 0 ||
+            joinedCount > 0 ||
+            (profile.competitions_history?.length ?? 0) > 0;
+          const hasHistory = (profile.competitions_history?.length ?? 0) > 0;
+          const hasTeamOrPortfolio = joinedCount > 0 || portfolioCount > 0;
+
+          const steps = [
+            {
+              key: 'profile',
+              done: hasProfileBasics,
+              title: 'Hoàn thiện kỹ năng & lĩnh vực',
+              desc: 'Giúp trợ lý chấm độ phù hợp sát hơn với thế mạnh thật của bạn.',
+              cta: 'Cập nhật hồ sơ',
+              action: () => setEditProfileOpen(true),
+            },
+            {
+              key: 'evidence',
+              done: hasEvidence,
+              title: 'Tải CV hoặc kết nối GitHub',
+              desc: 'Bổ sung bằng chứng dự án để tăng độ tin cậy khi đối chiếu.',
+              cta: 'Thêm CV / GitHub',
+              action: () => focusSection('section-cv-upload'),
+            },
+            {
+              key: 'discover',
+              done: hasSavedOrAsked,
+              title: 'Hỏi AI cuộc thi phù hợp',
+              desc: 'AI đọc hồ sơ có sẵn và gợi ý cuộc thi kèm phần bạn còn thiếu.',
+              cta: 'Hỏi AI ngay',
+              action: () => onAskAgent('Cuộc thi nào hợp với mình?'),
+            },
+            {
+              key: 'action',
+              done: hasTeamOrPortfolio,
+              title: hasHistory ? 'Biến trải nghiệm thi thành Case Study' : 'Ghép nhóm thi đấu',
+              desc: hasHistory
+                ? 'AI tổng hợp việc đã làm từ nhóm để đưa vào Portfolio.'
+                : 'Tìm đồng đội bù kỹ năng hoặc tạo nhóm để cùng chia việc.',
+              cta: hasHistory ? 'Viết Case Study' : onOpenTeammate ? 'Mở Teammate' : 'Xem cuộc thi',
+              action: () => {
+                if (hasHistory) {
+                  onAskAgent('Viết case study cho cuộc mình vừa thi');
+                } else if (onOpenTeammate) {
+                  onOpenTeammate();
+                } else {
+                  focusSection('section-competitions');
+                }
+              },
+            },
+          ];
+
+          const doneCount = steps.filter((s) => s.done).length;
+          if (doneCount === steps.length) return null;
+          const percent = Math.round((doneCount / steps.length) * 100);
+
+          return (
+            <section
+              className="card"
+              style={{
+                borderColor: 'rgba(99, 102, 241, 0.35)',
+                background: 'rgba(17, 21, 32, 0.92)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <h2 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800 }}>
+                      Bắt đầu nhanh
+                    </h2>
+                    <span className="badge badge-info">
+                      {doneCount}/{steps.length} bước
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      marginTop: '0.4rem',
+                      width: '180px',
+                      maxWidth: '100%',
+                      height: '5px',
+                      borderRadius: '999px',
+                      background: 'rgba(255,255,255,0.08)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${percent}%`,
+                        height: '100%',
+                        background: 'linear-gradient(90deg, #6366f1, #34d399)',
+                        transition: 'width 0.25s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={toggleChecklist}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                >
+                  {checklistCollapsed ? (
+                    <>
+                      Mở rộng <ChevronDown size={14} />
+                    </>
+                  ) : (
+                    <>
+                      Thu gọn <ChevronUp size={14} />
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {!checklistCollapsed ? (
+                <div
+                  style={{
+                    marginTop: '0.8rem',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                    gap: '0.55rem',
+                  }}
+                >
+                  {steps.map((step) => (
+                    <div
+                      key={step.key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'space-between',
+                        gap: '0.6rem',
+                        padding: '0.65rem 0.75rem',
+                        borderRadius: '10px',
+                        background: step.done ? 'rgba(52, 211, 153, 0.06)' : 'var(--bg-canvas)',
+                        border: step.done
+                          ? '1px solid rgba(52, 211, 153, 0.28)'
+                          : '1px solid var(--border-light)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '0.5rem', minWidth: 0, flex: 1 }}>
+                        <span style={{ flexShrink: 0, marginTop: '0.1rem' }}>
+                          {step.done ? (
+                            <CheckCircle2 size={16} color="#34d399" />
+                          ) : (
+                            <Circle size={16} color="var(--text-muted)" />
+                          )}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                              color: step.done ? 'var(--text-secondary)' : 'var(--text-primary)',
+                              textDecoration: step.done ? 'line-through' : 'none',
+                            }}
+                          >
+                            {step.title}
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.15rem', lineHeight: 1.35 }}>
+                            {step.desc}
+                          </div>
+                          {!step.done ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={step.action}
+                              style={{ marginTop: '0.45rem', fontSize: '0.74rem', padding: '0.28rem 0.65rem' }}
+                            >
+                              {step.cta}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          );
+        })()}
+
         {/* Hero Callout introducing the integrated AI Agent */}
         <section
           className="card"
@@ -597,7 +835,7 @@ export function HustlyHomeView({
         </section>
 
         {/* Competitions List from hustlyspace */}
-        <section className="card">
+        <section id="section-competitions" className="card">
           <div style={{ marginBottom: '0.9rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
               <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>

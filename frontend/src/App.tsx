@@ -1381,6 +1381,10 @@ export function App() {
                 onDeleteAllData={handleDeleteAllData}
                 onAskAgent={(prompt) => void handleSendPrompt(prompt)}
                 onCreateTeam={TEAM_FEATURE_ENABLED ? handleHomeTeamButton : undefined}
+                onOpenTeammate={TEAM_FEATURE_ENABLED ? () => handleOpenTeammate() : undefined}
+                portfolioCount={portfolio.length}
+                joinedCount={joinedCompIds.size}
+                hasAgentRuns={runsByScope.home.length > 0}
               />
             ) : null}
 
