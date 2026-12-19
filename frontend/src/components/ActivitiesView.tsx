@@ -29,7 +29,28 @@ export function ActivitiesView({
   onLeaveAndRematch,
 }: ActivitiesViewProps) {
   const saved = profile.saved_competitions ?? [];
-  const totalTeams = realTeams.length + joinedTeams.length;
+  const activeRealTeams = realTeams.filter((t) => t.status === 'forming' || t.status === 'working');
+  const completedRealTeams = realTeams.filter((t) => t.status === 'submitted' || t.status === 'finalized');
+  const totalActiveTeams = activeRealTeams.length + joinedTeams.length;
+  const completedByTeamId = new Map(completedRealTeams.map((t) => [t.id, t]));
+  const historyIds = new Set(profile.competitions_history.map((h) => h.team_id || h.id));
+  const extraCompletedHistory = completedRealTeams
+    .filter((t) => !historyIds.has(t.id) && !historyIds.has(`team-${t.id}`))
+    .map((t) => ({
+      id: `team-${t.id}`,
+      team_id: t.id,
+      competition_id: t.contest_id,
+      title: t.contest_title,
+      role: 'participant' as const,
+      result: t.status === 'finalized' ? 'Đã hoàn thành dự thi' : 'Đã nộp bài dự thi',
+      source: 'team' as const,
+      submission_link: t.submission_link ?? undefined,
+      evidence_quote: t.submission_link
+        ? `Nhóm ${t.name} đã nộp bài tại ${t.submission_link}`
+        : `Nhóm ${t.name} đã hoàn thành và nộp bài dự thi.`,
+      year: new Date().getFullYear(),
+    }));
+  const mergedHistory = [...extraCompletedHistory, ...profile.competitions_history];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -46,19 +67,20 @@ export function ActivitiesView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Users size={18} color="#818cf8" />
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-              Đội thi của bạn ({totalTeams})
+              Đội thi đang tham gia ({totalActiveTeams})
             </h2>
           </div>
           <span className="badge badge-neutral">1 đội / cuộc thi · Được tham gia nhiều cuộc thi</span>
         </div>
 
-        {totalTeams === 0 ? (
+        {totalActiveTeams === 0 ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            Bạn chưa tham gia đội thi nào. Khi trợ lý AI gợi ý cuộc thi, bấm <strong>Tham gia &amp; Tìm đội</strong> hoặc mở tab <strong>Teammate</strong> để ghép nhóm thật.
+            Hiện không có đội thi nào đang hoạt động. Các cuộc thi đã nộp bài được chuyển vào mục{' '}
+            <strong>Cuộc thi đã tham gia / tổ chức</strong> bên dưới.
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            {realTeams.map((team) => (
+            {activeRealTeams.map((team) => (
               <article key={team.id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem' }}>
                   <div>
@@ -213,44 +235,63 @@ export function ActivitiesView({
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
           <Trophy size={18} color="#34d399" />
           <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-            Cuộc thi đã tham gia / tổ chức ({profile.competitions_history.length})
+            Cuộc thi đã tham gia / tổ chức ({mergedHistory.length})
           </h2>
         </div>
 
-        {profile.competitions_history.length === 0 ? (
+        {mergedHistory.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
             Chưa có lịch sử cuộc thi nào trên hồ sơ.
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-            {profile.competitions_history.map((item) => (
-              <div
-                key={item.id}
-                className="card-elevated"
-                style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem' }}
-              >
-                <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{item.title}</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
-                    <span style={{ fontSize: '0.82rem', color: 'var(--text-primary)', fontWeight: 600 }}>
-                      {item.result}
-                    </span>
-                    {item.source ? <SourceBadge source={item.source} /> : null}
-                  </div>
-                  {item.evidence_quote ? (
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                      Nguồn đối chiếu: “{item.evidence_quote}”
+            {mergedHistory.map((item) => {
+              const linkedTeam = item.team_id ? completedByTeamId.get(item.team_id) : undefined;
+              return (
+                <div
+                  key={item.id}
+                  className="card-elevated"
+                  style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem' }}
+                >
+                  <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{item.title}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
+                      <span style={{ fontSize: '0.82rem', color: 'var(--text-primary)', fontWeight: 600 }}>
+                        {item.result}
+                      </span>
+                      {item.source ? <SourceBadge source={item.source} /> : null}
                     </div>
-                  ) : null}
+                    {item.submission_link ? (
+                      <div style={{ fontSize: '0.76rem', color: '#6ee7b7', marginTop: '0.25rem', wordBreak: 'break-all' }}>
+                        Bài nộp:{' '}
+                        <a href={item.submission_link} target="_blank" rel="noreferrer" style={{ color: '#6ee7b7' }}>
+                          {item.submission_link}
+                        </a>
+                      </div>
+                    ) : item.evidence_quote ? (
+                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                        Nguồn đối chiếu: “{item.evidence_quote}”
+                      </div>
+                    ) : null}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {linkedTeam && onOpenRealTeam ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onOpenRealTeam(linkedTeam)}
+                      >
+                        <MessageSquare size={13} /> Xem phòng nhóm
+                      </button>
+                    ) : null}
+                    <span className={`badge ${item.role === 'organizer' ? 'badge-warn' : 'badge-info'}`}>
+                      {item.role === 'organizer' ? 'Ban tổ chức' : 'Thí sinh'}
+                    </span>
+                    <span className="badge badge-neutral">{item.year}</span>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                  <span className={`badge ${item.role === 'organizer' ? 'badge-warn' : 'badge-info'}`}>
-                    {item.role === 'organizer' ? 'Ban tổ chức' : 'Thí sinh'}
-                  </span>
-                  <span className="badge badge-neutral">{item.year}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

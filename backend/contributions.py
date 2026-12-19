@@ -1,10 +1,13 @@
 """Only server-side approved work can contribute to a member's evidence."""
+from copy import deepcopy
+from datetime import datetime
+
 from fastapi import HTTPException
 from pydantic import Field, ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
 from backend.approvals import approval_card
-from backend.db import settings
+from backend.db import Account, Workspace, settings
 from backend.evidence import uid
 from backend.inputs import Input, Text
 
@@ -38,6 +41,80 @@ def calculate(plan, user, member_count):
                 score_status="Đã tính" if enough else "Chưa đủ dữ liệu")
 
 
+def _upsert_history_item(state, entry):
+    meta = state.get("profile_meta")
+    if not isinstance(meta, dict):
+        return False
+    hist = meta.setdefault("competitions_history", [])
+    for idx, existing in enumerate(hist):
+        if existing.get("id") == entry["id"] or (
+            entry.get("team_id") and existing.get("team_id") == entry["team_id"]
+        ):
+            if existing == entry:
+                return False
+            hist[idx] = {**existing, **entry}
+            return True
+    hist.insert(0, entry)
+    return True
+
+
+def record_team_history(db, team, contest, members, *, link=None, scores=None, only_user_id=None):
+    """Record a submitted/finalized team competition into every member's competitions_history & Account.saved_state."""
+    if not contest or team.status not in ("submitted", "finalized"):
+        return
+    sub_link = link or team.submission_link or ""
+    year = datetime.now().year
+    for uid_member, member in members.items():
+        if only_user_id and uid_member != only_user_id:
+            continue
+        contrib = (scores or {}).get(uid_member) or (team.state or {}).get("contributions", {}).get(uid_member)
+        if isinstance(contrib, dict) and contrib.get("status") == "approved":
+            basis = contrib.get("basis") or {}
+            t_done = basis.get("tasks_done", 0)
+            t_total = basis.get("tasks_total", 0)
+            if contrib.get("score") is not None:
+                result_text = f"Đã hoàn thành · Điểm đóng góp: {contrib['score']}/100 ({t_done}/{t_total} việc)"
+            else:
+                result_text = f"Đã hoàn thành · {t_done}/{t_total} việc (chưa đủ dữ liệu điểm)"
+        elif team.status == "finalized":
+            result_text = "Đã hoàn thành dự thi"
+        else:
+            result_text = "Đã nộp bài dự thi"
+
+        entry = {
+            "id": f"team-{team.id}",
+            "team_id": team.id,
+            "competition_id": contest.id,
+            "title": contest.title,
+            "role": "participant",
+            "result": result_text,
+            "year": year,
+            "source": "team",
+            "submission_link": sub_link,
+            "evidence_quote": (
+                f"Nhóm {team.name} đã nộp bài tại {sub_link}"
+                if sub_link
+                else f"Nhóm {team.name} đã hoàn thành và nộp bài dự thi."
+            ),
+        }
+
+        ws = db.get(Workspace, member.session_digest) if member.session_digest else None
+        if ws and isinstance(ws.state, dict) and _upsert_history_item(ws.state, entry):
+            flag_modified(ws, "state")
+
+        if str(uid_member).startswith("acc-"):
+            acc = db.get(Account, uid_member)
+            if acc:
+                saved = deepcopy(acc.saved_state) if isinstance(acc.saved_state, dict) else {}
+                if ws and isinstance(ws.state, dict) and isinstance(ws.state.get("profile_meta"), dict):
+                    saved["profile_meta"] = deepcopy(ws.state["profile_meta"])
+                    acc.saved_state = saved
+                    flag_modified(acc, "saved_state")
+                elif isinstance(saved.get("profile_meta"), dict) and _upsert_history_item(saved, entry):
+                    acc.saved_state = saved
+                    flag_modified(acc, "saved_state")
+
+
 def submit(ctx, link):
     ctx.require_leader()
     if ctx.team.status != "working" or not ctx.plan:
@@ -47,6 +124,7 @@ def submit(ctx, link):
     ctx.team.status = "submitted"
     ctx.team.submission_link = link
     ctx.invalidate_drafts()
+    record_team_history(ctx.db, ctx.team, ctx.contest, ctx.members, link=link)
     return ctx.view()
 
 
@@ -90,6 +168,14 @@ def confirm(ctx, record, note):
         records[ctx.actor].update(note=note, note_source="self")
     if records.keys() == ctx.members.keys():
         ctx.team.status = "finalized"
+    record_team_history(
+        ctx.db,
+        ctx.team,
+        ctx.contest,
+        ctx.members,
+        scores=records,
+        only_user_id=ctx.actor,
+    )
     return "Đã xác nhận phần đóng góp của bạn. Bạn có thể đề xuất thêm vào hồ sơ."
 
 

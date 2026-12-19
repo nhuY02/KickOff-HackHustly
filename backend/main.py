@@ -1,4 +1,5 @@
 import asyncio
+from copy import deepcopy
 from contextlib import asynccontextmanager
 import json
 import logging
@@ -16,12 +17,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from sqlalchemy.orm.attributes import flag_modified
 from starlette.exceptions import HTTPException
 
 from backend import agent, auth, contributions, inputs, matchmaking, studies, team_chat, team_tools, teams
-from backend.db import Account, Competition, DemoProfile, Workspace, engine, settings
+from backend.db import Account, Competition, DemoProfile, Team, TeamMember, Workspace, engine, settings
 from backend.realtime import broker
 from backend.evidence import (
     analyze_github,
@@ -163,8 +164,87 @@ def consent(owner: Owner):
 Consenting = Annotated[Workspace, Depends(consent)]
 
 
+def _snapshot_account_state(owner_state: dict[str, Any]) -> dict[str, Any]:
+    """Build a complete JSON-safe snapshot of a registered account's persistent state."""
+    user_data = owner_state.get("user") if isinstance(owner_state.get("user"), dict) else {}
+    return {
+        "user": {
+            "year": user_data.get("year"),
+            "interests": deepcopy(user_data.get("interests", [])),
+            "goal": user_data.get("goal", "experience"),
+            "consent": bool(user_data.get("consent", False)),
+        },
+        "profile_meta": deepcopy(owner_state.get("profile_meta", {})),
+        "skills": deepcopy(owner_state.get("skills", {})),
+        "answers": deepcopy(owner_state.get("answers", {})),
+        "events": deepcopy(owner_state.get("events", [])[-500:]),
+        "repos": deepcopy(owner_state.get("repos", {})),
+        "github_repos": deepcopy(owner_state.get("github_repos", [])),
+        "github_connected": deepcopy(owner_state.get("github_connected")),
+        "consent_flags": deepcopy(
+            owner_state.get("consent_flags", {"read_cv": False, "read_github": False})
+        ),
+        "studies": deepcopy(owner_state.get("studies", {})),
+        "evidence": deepcopy(owner_state.get("evidence", {})),
+        "contributions": deepcopy(owner_state.get("contributions", [])),
+        "notifications": deepcopy((owner_state.get("notifications") or [])[:50]),
+        "notification_prefs": deepcopy(owner_state.get("notification_prefs")),
+        "sent_notification_keys": deepcopy((owner_state.get("sent_notification_keys") or [])[-200:]),
+        "team_matches": deepcopy((owner_state.get("team_matches") or [])[:30]),
+        "goals": deepcopy(owner_state.get("goals", [])),
+    }
+
+
+def sync_account_state(db: Session, owner: Workspace) -> None:
+    """Persist a real registered account's Workspace state into PostgreSQL Account.saved_state."""
+    uid_val = str((owner.state or {}).get("user", {}).get("id", ""))
+    if not uid_val.startswith("acc-"):
+        return
+    acc = db.get(Account, uid_val)
+    if not acc:
+        return
+    new_name = (
+        owner.state.get("profile_meta", {}).get("name")
+        or owner.state.get("user", {}).get("name")
+        or acc.name
+    )
+    acc.name = str(new_name)
+    acc.saved_state = _snapshot_account_state(owner.state)
+    flag_modified(acc, "saved_state")
+
+
+def backfill_submitted_team_history(db: Session, owner: Workspace) -> None:
+    """Ensure every submitted/finalized team this user belongs to appears in competitions_history."""
+    agent.ensure_agent_state(owner.state)
+    my_teams = teams.memberships(db, owner)
+    changed = False
+    for t in my_teams:
+        if t.status not in ("submitted", "finalized"):
+            continue
+        contest = db.get(Competition, t.contest_id)
+        if not contest:
+            continue
+        members = {
+            m.user_id: m
+            for m in db.scalars(select(TeamMember).where(TeamMember.team_id == t.id))
+        }
+        contributions.record_team_history(
+            db,
+            t,
+            contest,
+            members,
+            only_user_id=owner.state["user"]["id"],
+        )
+        changed = True
+    if changed:
+        save(owner)
+
+
 def save(owner):
     flag_modified(owner, "state")
+    sess = object_session(owner)
+    if sess is not None:
+        sync_account_state(sess, owner)
 
 
 def catalog(db):
@@ -202,33 +282,62 @@ def _open_session_for_profile(
 ):
     now = time()
     for expired in db.scalars(select(Workspace).where(Workspace.expires <= now).with_for_update()):
-        teams.erase_memberships(db, expired)
+        exp_uid = str((expired.state or {}).get("user", {}).get("id", ""))
+        if exp_uid.startswith("acc-"):
+            sync_account_state(db, expired)
+        else:
+            teams.erase_memberships(db, expired)
         db.delete(expired)
     previous = request.cookies.get(COOKIE)
     if previous:
         old = db.get(Workspace, digest(previous), with_for_update=True)
         if old:
-            teams.erase_memberships(db, old)
+            old_uid = str((old.state or {}).get("user", {}).get("id", ""))
+            if old_uid.startswith("acc-"):
+                sync_account_state(db, old)
+            else:
+                teams.erase_memberships(db, old)
             old.expires = time()
     user = {key: getattr(profile, key) for key in ("id", "name", "year", "interests", "goal", "consent")}
     if account:
         user["email"] = account.email
         user["auth_type"] = "account"
     token = secrets.token_urlsafe(32)
-    if account and isinstance(account.saved_state, dict) and account.saved_state.get("profile_meta"):
-        saved = account.saved_state
+    new_digest = digest(token)
+    if account and isinstance(account.saved_state, dict) and account.saved_state:
+        saved = deepcopy(account.saved_state)
+        saved_user = saved.get("user") if isinstance(saved.get("user"), dict) else {}
+        if saved_user.get("interests"):
+            user["interests"] = saved_user["interests"]
+        if saved_user.get("goal"):
+            user["goal"] = saved_user["goal"]
+        if "consent" in saved_user:
+            user["consent"] = bool(saved_user["consent"])
+        if saved_user.get("year") is not None:
+            user["year"] = saved_user["year"]
         state = dict(
             user=user,
             skills=saved.get("skills") or initial_skills(profile),
-            profile_meta=saved["profile_meta"],
             answers=saved.get("answers", {}),
             events=saved.get("events", []),
             repos=saved.get("repos", {}),
+            github_repos=saved.get("github_repos", []),
+            github_connected=saved.get("github_connected"),
             studies=saved.get("studies", {}),
             evidence=saved.get("evidence", {}),
             contributions=saved.get("contributions", []),
+            notifications=saved.get("notifications", []),
+            sent_notification_keys=saved.get("sent_notification_keys", []),
+            team_matches=saved.get("team_matches", []),
+            goals=saved.get("goals", []),
             team_invite_id=uid(),
         )
+        if saved.get("profile_meta"):
+            state["profile_meta"] = saved["profile_meta"]
+        if saved.get("consent_flags"):
+            state["consent_flags"] = saved["consent_flags"]
+        if saved.get("notification_prefs"):
+            state["notification_prefs"] = saved["notification_prefs"]
     else:
         state = dict(
             user=user,
@@ -241,7 +350,14 @@ def _open_session_for_profile(
             team_invite_id=uid(),
         )
     agent.ensure_agent_state(state)
-    db.add(Workspace(digest=digest(token), expires=time() + TTL, state=state))
+    new_ws = Workspace(digest=new_digest, expires=time() + TTL, state=state)
+    db.add(new_ws)
+    db.flush()
+    if account:
+        # Preserve & re-link all existing team memberships (and their confirmed scores!) to the new session
+        for tm in db.scalars(select(TeamMember).where(TeamMember.user_id == account.id)):
+            tm.session_digest = new_digest
+        backfill_submitted_team_history(db, new_ws)
     response.set_cookie(COOKIE, token, httponly=True, secure=PRODUCTION,
                         samesite="lax", max_age=TTL, path="/api")
     return user
@@ -383,6 +499,7 @@ def logout_account(request: Request, response: Response, db: DB):
     if token:
         old = db.get(Workspace, digest(token), with_for_update=True)
         if old:
+            sync_account_state(db, old)
             old.expires = time()
     response.delete_cookie(COOKIE, path="/api", secure=PRODUCTION, httponly=True, samesite="lax")
 
@@ -514,7 +631,8 @@ def github_oauth_disconnect(owner: Owner, db: DB):
 
 
 @app.get("/api/me/profile")
-def me_profile(owner: Owner):
+def me_profile(owner: Owner, db: DB):
+    backfill_submitted_team_history(db, owner)
     return {**agent.build_profile_view(owner.state), "team_invite_id": owner.state.get("team_invite_id")}
 
 
@@ -548,14 +666,7 @@ def update_me_profile(body: inputs.ProfileUpdateInput, owner: Owner, db: DB):
             dp.interests = meta["domains"]
     acc = db.get(Account, uid_val)
     if acc:
-        acc.name = clean_name
-        acc.saved_state = {
-            "profile_meta": meta,
-            "skills": owner.state.get("skills", {}),
-            "studies": owner.state.get("studies", {}),
-            "contributions": owner.state.get("contributions", []),
-        }
-        flag_modified(acc, "saved_state")
+        sync_account_state(db, owner)
     return {**agent.build_profile_view(owner.state), "team_invite_id": owner.state.get("team_invite_id")}
 
 
@@ -993,6 +1104,7 @@ def decide_agent_approval(approval_id: str, body: inputs.AgentApprovalDecision, 
         teams.enabled()
         ctx = teams.WorkspaceTeam(db, owner, approval_id.split("-")[1])
         res = team_tools.decide(ctx, approval_id, body.decision, body.edited)
+        sync_account_state(db, owner)
         _push_team_event(ctx, "approval_decided", notify_others=f"Một đề xuất trong nhóm {ctx.team.name} vừa được xử lý ({'Đã duyệt' if body.decision == 'approve' else 'Đã từ chối'}).")
         return res
     run = agent.apply_approval(approval_id, body.decision, body.edited, owner.state)
@@ -1010,6 +1122,12 @@ def portfolio(owner: Owner):
 
 @app.delete("/api/me/data", status_code=204)
 def erase(response: Response, db: DB, owner: Owner):
+    uid_val = str((owner.state or {}).get("user", {}).get("id", ""))
+    if uid_val.startswith("acc-"):
+        acc = db.get(Account, uid_val)
+        if acc:
+            acc.saved_state = None
+            flag_modified(acc, "saved_state")
     teams.erase_memberships(db, owner)
     db.delete(owner)
     response.delete_cookie(COOKIE, path="/api", secure=PRODUCTION, httponly=True, samesite="lax")
@@ -1073,6 +1191,7 @@ def team_queue_respond(
 @app.get("/api/teams")
 def list_my_teams(db: DB, owner: Owner):
     teams.enabled()
+    backfill_submitted_team_history(db, owner)
     my_teams = teams.memberships(db, owner)
     return {"items": [teams.WorkspaceTeam(db, owner, t.id, lock=False).view() for t in my_teams]}
 

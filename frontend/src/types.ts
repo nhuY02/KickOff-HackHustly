@@ -39,10 +39,13 @@ export interface ProfileProject {
 
 export interface ProfileCompetitionHistory {
   id: string;
+  team_id?: string;
+  competition_id?: string;
   title: string;
   role: 'participant' | 'organizer';
   result: string;
-  source?: EvidenceSource;
+  source?: EvidenceSource | 'team';
+  submission_link?: string;
   evidence_quote?: string;
   year: number;
 }
