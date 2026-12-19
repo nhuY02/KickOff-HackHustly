@@ -103,24 +103,36 @@ def collect(payload, state, *, team_summary=None, include_commits=True):
         tech_list = [t for t in (team_summary.get("suggested_tech") or []) if t]
         if tech_list:
             evidence[uid()] = dict(field="tech", quote=", ".join(tech_list[:8]), source="team")
-        for task in (team_summary.get("tasks_done") or [])[:5]:
-            t_title = str(task.get("title") or "").strip()
-            t_id = str(task.get("id") or "").strip()
-            if not t_title:
-                continue
-            label = f"[{t_id}] {t_title}" if t_id else t_title
-            if len(evidence) < 10:
-                evidence[uid()] = dict(field="task", quote=label[:400], source="team")
+        done_tasks = [t for t in (team_summary.get("tasks_done") or []) if str(t.get("title") or "").strip()]
+        if done_tasks:
+            task_lines = []
+            for task in done_tasks[:6]:
+                t_title = str(task.get("title") or "").strip()
+                t_id = str(task.get("id") or "").strip()
+                task_lines.append(f"[{t_id}] {t_title}" if t_id else t_title)
+            evidence[uid()] = dict(field="task", quote=" · ".join(task_lines)[:600], source="team")
+    existing_task_titles = [
+        str(t.get("title") or "").strip().casefold()
+        for t in ((team_summary or {}).get("tasks_done") or [])
+        if str(t.get("title") or "").strip()
+    ]
     for sentence in re.split(r"[\n;]+|(?<=[.!?])\s+", getattr(payload, "experience")):
-        if len(sentence.strip()) > 1900:
+        s_clean = sentence.strip()
+        if len(s_clean) > 1900:
             raise HTTPException(422, "Mỗi ý cần ngắn hơn 1.901 ký tự.")
-        if sentence.strip() and len(evidence) < 12:
-            # Skip generic experience sentence duplicates when real team tasks already exist
-            if team_summary and team_summary.get("tasks_done") and sentence.strip() in {
-                e["quote"] for e in evidence.values()
-            }:
-                continue
-            evidence[uid()] = dict(field="experience", quote=sentence.strip(), source="self")
+        if s_clean and len(evidence) < 12:
+            # Skip LLM-paraphrased experience duplicates when real DB team tasks already exist
+            if existing_task_titles:
+                s_low = s_clean.casefold()
+                if (
+                    s_low.startswith("các việc đã hoàn thành")
+                    or s_low.startswith("đề tài:")
+                    or s_low.startswith("công nghệ:")
+                    or any(t_low in s_low for t_low in existing_task_titles)
+                    or s_clean in {e["quote"] for e in evidence.values()}
+                ):
+                    continue
+            evidence[uid()] = dict(field="experience", quote=s_clean, source="self")
     if payload.repo_url and include_commits:
         match = re.fullmatch(rf"https://github\.com/({REPO})/?", payload.repo_url, re.I | re.ASCII)
         if not match or match[1].split("/")[1].lower().removesuffix(".git") in {"", ".", ".."}:
@@ -218,6 +230,20 @@ def write_study(cid, evidence):
             fallback = True
     if fallback:
         drafts = [d for d in templates(evidence) if d["evidence_id"] not in rejected_ids]
+    else:
+        # Never let the LLM writer silently drop verbatim DB-verified team facts (tasks, role, result, topic, tech).
+        present_ids = {d["evidence_id"] for d in drafts}
+        for d in templates(evidence):
+            key = d["evidence_id"]
+            if (
+                key not in present_ids
+                and key not in rejected_ids
+                and evidence[key].get("source") == "team"
+            ):
+                drafts.append(d)
+    # Preserve original evidence ordering for clean, scannable display.
+    order = {k: idx for idx, k in enumerate(evidence)}
+    drafts.sort(key=lambda d: order.get(d["evidence_id"], 999))
     claims = []
     for draft in drafts:
         key = draft["evidence_id"]

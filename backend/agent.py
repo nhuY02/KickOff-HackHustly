@@ -983,6 +983,7 @@ def _execute_tool(
             "claims_count": len(study["claims"]),
             "used_team_tasks": len(team_summary.get("tasks_done", [])) if team_summary else 0,
             "topic_title": team_summary.get("topic_title", "") if team_summary else "",
+            "ui_note": "Giao diện đã hiển thị đầy đủ thẻ Bản nháp Case Study kèm nút Đưa vào Portfolio. Không liệt kê lặp lại các mục đề tài/vai trò/công việc/kết quả trong phản hồi văn bản; chỉ trả lời 1 câu ngắn gọn.",
         }, f"Đã soạn bản nháp Case Study cho {comp_title} ({len(study['claims'])} nhận định đã đối chiếu).", None
 
     if name == "update_profile":

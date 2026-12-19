@@ -1128,25 +1128,38 @@ export function AgentDrawer({
                 fontWeight: 500,
               }}
             >
-              {prompt}
+              {prompt.replace(/\s*\(mã\s+[0-9a-f]{12,}\)/gi, '')}
             </div>
 
             {/* Compact Streaming / Collapsible Steps Bar (F3) */}
             <RunStepsBar run={run} />
 
             {/* Cards returned by Agent: show visual result cards FIRST, then text/question/approval at the BOTTOM right above the input box */}
-            {[
-              ...run.cards.filter(
-                (c) =>
-                  c.type === 'recommendation' ||
-                  c.type === 'case_study' ||
-                  c.type === 'team_analysis' ||
-                  c.type === 'team_plan' ||
-                  c.type === 'contribution'
-              ),
-              ...run.cards.filter((c) => c.type === 'text'),
-              ...run.cards.filter((c) => c.type === 'question' || c.type === 'approval'),
-            ].map((card, cIdx) => {
+            {(() => {
+              const hasCaseStudy = run.cards.some((c) => c.type === 'case_study');
+              const orderedCards = [
+                ...run.cards.filter(
+                  (c) =>
+                    c.type === 'recommendation' ||
+                    c.type === 'case_study' ||
+                    c.type === 'team_analysis' ||
+                    c.type === 'team_plan' ||
+                    c.type === 'contribution'
+                ),
+                // Avoid showing a duplicate wall-of-text summary underneath a Case Study card.
+                ...run.cards.filter((c) => {
+                  if (c.type !== 'text') return false;
+                  if (!hasCaseStudy) return true;
+                  const txt = c.text.trim();
+                  const looksLikeDuplicateSummary =
+                    txt.length > 180 ||
+                    (txt.match(/^\s*[-•]\s+/gm)?.length ?? 0) >= 2;
+                  return !looksLikeDuplicateSummary;
+                }),
+                ...run.cards.filter((c) => c.type === 'question' || c.type === 'approval'),
+              ];
+              return orderedCards;
+            })().map((card, cIdx) => {
               if (card.type === 'text') {
                 return (
                   <InteractiveTextCard
