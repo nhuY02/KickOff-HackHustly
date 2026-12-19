@@ -58,12 +58,15 @@ def _upsert_history_item(state, entry):
     return True
 
 
-def record_team_history(db, team, contest, members, *, link=None, scores=None, only_user_id=None):
-    """Record a submitted/finalized team competition into every member's competitions_history & Account.saved_state."""
+def record_team_history(db, team, contest, members, *, link=None, scores=None, only_user_id=None) -> bool:
+    """Record a submitted/finalized team competition into every member's competitions_history & Account.saved_state.
+    Returns True only if at least one record was actually inserted or updated (avoids needless writes/locks).
+    """
     if not contest or team.status not in ("submitted", "finalized"):
-        return
+        return False
     sub_link = link or team.submission_link or ""
     year = datetime.now().year
+    any_changed = False
     for uid_member, member in members.items():
         if only_user_id and uid_member != only_user_id:
             continue
@@ -99,10 +102,12 @@ def record_team_history(db, team, contest, members, *, link=None, scores=None, o
         }
 
         ws = db.get(Workspace, member.session_digest) if member.session_digest else None
-        if ws and isinstance(ws.state, dict) and _upsert_history_item(ws.state, entry):
+        ws_changed = bool(ws and isinstance(ws.state, dict) and _upsert_history_item(ws.state, entry))
+        if ws_changed:
             flag_modified(ws, "state")
+            any_changed = True
 
-        if str(uid_member).startswith("acc-"):
+        if ws_changed and str(uid_member).startswith("acc-"):
             acc = db.get(Account, uid_member)
             if acc:
                 saved = deepcopy(acc.saved_state) if isinstance(acc.saved_state, dict) else {}
@@ -113,6 +118,15 @@ def record_team_history(db, team, contest, members, *, link=None, scores=None, o
                 elif isinstance(saved.get("profile_meta"), dict) and _upsert_history_item(saved, entry):
                     acc.saved_state = saved
                     flag_modified(acc, "saved_state")
+        elif not ws and str(uid_member).startswith("acc-"):
+            acc = db.get(Account, uid_member)
+            if acc:
+                saved = deepcopy(acc.saved_state) if isinstance(acc.saved_state, dict) else {}
+                if isinstance(saved.get("profile_meta"), dict) and _upsert_history_item(saved, entry):
+                    acc.saved_state = saved
+                    flag_modified(acc, "saved_state")
+                    any_changed = True
+    return any_changed
 
 
 def submit(ctx, link):

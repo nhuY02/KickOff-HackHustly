@@ -214,7 +214,9 @@ def sync_account_state(db: Session, owner: Workspace) -> None:
 
 
 def backfill_submitted_team_history(db: Session, owner: Workspace) -> None:
-    """Ensure every submitted/finalized team this user belongs to appears in competitions_history."""
+    """Ensure every submitted/finalized team this user belongs to appears in competitions_history.
+    Does zero DB writes when already synced (prevents deadlocks on parallel GET requests).
+    """
     agent.ensure_agent_state(owner.state)
     my_teams = teams.memberships(db, owner)
     changed = False
@@ -228,14 +230,14 @@ def backfill_submitted_team_history(db: Session, owner: Workspace) -> None:
             m.user_id: m
             for m in db.scalars(select(TeamMember).where(TeamMember.team_id == t.id))
         }
-        contributions.record_team_history(
+        if contributions.record_team_history(
             db,
             t,
             contest,
             members,
             only_user_id=owner.state["user"]["id"],
-        )
-        changed = True
+        ):
+            changed = True
     if changed:
         save(owner)
 
@@ -1191,7 +1193,6 @@ def team_queue_respond(
 @app.get("/api/teams")
 def list_my_teams(db: DB, owner: Owner):
     teams.enabled()
-    backfill_submitted_team_history(db, owner)
     my_teams = teams.memberships(db, owner)
     return {"items": [teams.WorkspaceTeam(db, owner, t.id, lock=False).view() for t in my_teams]}
 
