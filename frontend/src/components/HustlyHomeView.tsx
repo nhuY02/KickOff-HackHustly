@@ -1,9 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Circle,
   ExternalLink,
   FileUp,
   MessageSquare,
@@ -622,7 +620,6 @@ export function HustlyHomeView({
 
           const doneCount = steps.filter((s) => s.done).length;
           if (doneCount === steps.length) return null;
-          const percent = Math.round((doneCount / steps.length) * 100);
           const nextStepKey = steps.find((s) => !s.done)?.key;
 
           return (
@@ -636,31 +633,12 @@ export function HustlyHomeView({
                   flexWrap: 'wrap',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', minWidth: 0 }}>
                   <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
                     Bắt đầu nhanh
                   </h2>
-                  <div
-                    style={{
-                      width: '96px',
-                      height: '4px',
-                      borderRadius: '2px',
-                      background: 'var(--border-strong)',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: `${percent}%`,
-                        height: '100%',
-                        borderRadius: '2px',
-                        background: 'var(--accent)',
-                        transition: 'width 0.25s ease',
-                      }}
-                    />
-                  </div>
                   <span className="tabular-nums" style={{ fontSize: 'var(--fs-xs)', fontWeight: 600, color: 'var(--accent)' }}>
-                    {doneCount}/{steps.length}
+                    {doneCount}/{steps.length} bước
                   </span>
                 </div>
                 <button
@@ -681,70 +659,55 @@ export function HustlyHomeView({
               </div>
 
               {!checklistCollapsed ? (
-                <div className="onboarding-steps-grid" style={{ marginTop: 'var(--space-3)' }}>
+                <ol className="onboarding-stepper">
                   {steps.map((step, idx) => {
                     const isNext = step.key === nextStepKey;
+                    const prevDone = idx > 0 && steps[idx - 1].done;
+                    const nextDone = idx < steps.length - 1 && steps[idx + 1].done;
+                    const stateClass = step.done
+                      ? 'is-done'
+                      : isNext
+                        ? 'is-next'
+                        : 'is-pending';
                     return (
-                      <div
-                        key={step.key}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: 'var(--space-2)',
-                          padding: 'var(--space-2) var(--space-3)',
-                          borderRadius: 'var(--radius-sm)',
-                          minWidth: 0,
-                          background: isNext ? 'var(--accent-subtle)' : 'transparent',
-                          borderLeft: step.done
-                            ? '2px solid var(--success)'
-                            : isNext
-                              ? '2px solid var(--accent)'
-                              : '2px solid var(--border-strong)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
-                          <span style={{ flexShrink: 0, display: 'inline-flex' }}>
-                            {step.done ? (
-                              <CheckCircle2 size={14} color="var(--success)" />
-                            ) : (
-                              <Circle size={14} color={isNext ? 'var(--accent)' : 'var(--text-muted)'} />
-                            )}
+                      <li key={step.key} className={`onboarding-step ${stateClass}`}>
+                        <div className="onboarding-step-track" aria-hidden="true">
+                          <span
+                            className={`onboarding-step-line${idx === 0 ? ' is-hidden' : ''}${prevDone && step.done ? ' is-done' : ''}`}
+                          />
+                          <span className="onboarding-step-dot tabular-nums">
+                            {idx + 1}
                           </span>
                           <span
-                            className="tabular-nums"
-                            style={{
-                              fontSize: 'var(--fs-xs)',
-                              fontWeight: 600,
-                              color: step.done || isNext ? 'var(--text)' : 'var(--text-muted)',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                            title={step.title}
-                          >
-                            {idx + 1}. {step.title}
-                          </span>
+                            className={`onboarding-step-line${idx === steps.length - 1 ? ' is-hidden' : ''}${step.done && nextDone ? ' is-done' : ''}`}
+                          />
                         </div>
-
-                        {step.done ? (
-                          <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--success)' }}>
-                            Đã xong
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${isNext ? 'btn-primary' : 'btn-ghost'}`}
-                            onClick={step.action}
-                            style={{ width: '100%' }}
-                          >
-                            {step.cta}
-                          </button>
-                        )}
-                      </div>
+                        <div className="onboarding-step-body">
+                          <span className="onboarding-step-title">{step.title}</span>
+                          {step.done ? (
+                            <span className="onboarding-step-status">Đã xong</span>
+                          ) : isNext ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary onboarding-step-cta"
+                              onClick={step.action}
+                            >
+                              {step.cta}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="onboarding-step-link"
+                              onClick={step.action}
+                            >
+                              {step.cta}
+                            </button>
+                          )}
+                        </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ol>
               ) : null}
             </Reveal>
           );

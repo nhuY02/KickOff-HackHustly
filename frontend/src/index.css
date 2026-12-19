@@ -1272,19 +1272,131 @@ dialog.app-dialog::backdrop {
   color: var(--text-muted);
 }
 
-/* ===== ONBOARDING STEPPER (4x1 desktop, 2x2 tablet, 1x4 mobile) ===== */
-.onboarding-steps-grid {
+/* ===== ONBOARDING LINEAR STEPPER (thanh tiến trình 1 đường thẳng) ===== */
+.onboarding-stepper {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
+  gap: 0;
+}
+
+.onboarding-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.onboarding-step-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.onboarding-step-line {
+  flex: 1;
+  height: 2px;
+  background: var(--border-strong);
+  transition: background-color var(--motion-duration) var(--motion-ease);
+}
+
+.onboarding-step-line.is-done {
+  background: var(--accent);
+}
+
+.onboarding-step-line.is-hidden {
+  background: transparent;
+}
+
+.onboarding-step-dot {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  transition: background-color var(--motion-duration) var(--motion-ease),
+    border-color var(--motion-duration) var(--motion-ease),
+    color var(--motion-duration) var(--motion-ease);
+}
+
+.onboarding-step.is-done .onboarding-step-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.onboarding-step.is-next .onboarding-step-dot {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.onboarding-step-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  text-align: center;
+  min-width: 0;
+}
+
+.onboarding-step-title {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.onboarding-step.is-done .onboarding-step-title,
+.onboarding-step.is-next .onboarding-step-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.onboarding-step-status {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--success);
+}
+
+.onboarding-step-cta {
+  margin-top: var(--space-1);
+  height: 32px;
+  padding: 0 var(--space-3);
+}
+
+.onboarding-step-link {
+  margin-top: var(--space-1);
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.onboarding-step-link:hover {
+  color: var(--accent);
 }
 
 /* ===== RESPONSIVE ===== */
-@media (max-width: 1120px) {
-  .onboarding-steps-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
 @media (max-width: 980px) {
   .app-main--teammate {
@@ -1340,8 +1452,38 @@ dialog.app-dialog::backdrop {
 }
 
 @media (max-width: 560px) {
-  .onboarding-steps-grid {
+  .onboarding-stepper {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .onboarding-step {
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+  .onboarding-step-track {
+    flex-direction: column;
+    width: auto;
+  }
+  .onboarding-step-line {
+    width: 2px;
+    height: auto;
+    min-height: 0;
+  }
+  .onboarding-step-line:first-child {
+    flex: 0 0 0;
+  }
+  .onboarding-step-line:last-child {
+    flex: 1;
+  }
+  .onboarding-step-body {
+    align-items: flex-start;
+    text-align: left;
+    margin-top: 0;
+    padding: 0 0 var(--space-4);
+  }
+  .onboarding-step:last-child .onboarding-step-body {
+    padding-bottom: 0;
   }
   .prototype-banner {
     padding: var(--space-2) var(--space-4);
