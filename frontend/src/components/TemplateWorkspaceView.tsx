@@ -1373,7 +1373,7 @@ export function TemplateWorkspaceView({
               </div>
 
               {team.analysis?.group ? (
-                <div className="callout callout-info" style={{ flexDirection: 'column', gap: '0.2rem', fontSize: '0.74rem', padding: '0.55rem 0.65rem' }}>
+                <div className="callout callout-info" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.74rem', padding: '0.55rem 0.65rem' }}>
                   <div>
                     <strong>Mạnh:</strong> {team.analysis.group.strengths.join(', ') || 'Chưa rõ'}
                   </div>
