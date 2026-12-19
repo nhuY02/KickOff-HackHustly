@@ -3,7 +3,7 @@ import json
 import logging
 import re
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from time import time
 from typing import Any, Literal
 
@@ -1285,8 +1285,34 @@ def apply_approval(
     if not run:
         raise HTTPException(404, "Không tìm thấy phiên chạy liên kết.")
 
-    record["executed"] = True
     tool = record["tool"]
+
+    # Validate save_competition reminder date BEFORE marking proposal executed
+    if decision == "approve" and tool == "save_competition":
+        raw_deadline = str(record["payload"].get("reminder_at") or "")[:10]
+        chosen_date = (
+            edited["reminder_at"].strip()[:10]
+            if isinstance(edited, dict) and isinstance(edited.get("reminder_at"), str) and edited["reminder_at"].strip()
+            else raw_deadline
+        )
+        today_vn = datetime.now(tz=timezone(timedelta(hours=7))).strftime("%Y-%m-%d")
+        if chosen_date:
+            try:
+                datetime.strptime(chosen_date, "%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(422, "Định dạng ngày nhắc hạn không hợp lệ (YYYY-MM-DD).") from None
+            if chosen_date < today_vn:
+                raise HTTPException(
+                    422,
+                    f"Không thể đặt ngày nhắc hạn trong quá khứ ({chosen_date}). Hôm nay là {today_vn}, vui lòng chọn từ hôm nay trở đi.",
+                )
+            if raw_deadline and len(raw_deadline) == 10 and chosen_date > raw_deadline:
+                raise HTTPException(
+                    422,
+                    f"Ngày nhắc hạn ({chosen_date}) phải trước hoặc đúng hạn nộp của cuộc thi ({raw_deadline}).",
+                )
+
+    record["executed"] = True
 
     if decision == "reject":
         run["steps"].append({"tool": tool, "status": "ok", "summary": "Người dùng từ chối — dữ liệu giữ nguyên."})
@@ -1338,7 +1364,9 @@ def apply_approval(
     elif tool == "save_competition":
         item = dict(record["payload"])
         if isinstance(edited, dict) and isinstance(edited.get("reminder_at"), str) and edited["reminder_at"].strip():
-            item["reminder_at"] = edited["reminder_at"].strip()
+            item["reminder_at"] = edited["reminder_at"].strip()[:10]
+        elif isinstance(item.get("reminder_at"), str):
+            item["reminder_at"] = item["reminder_at"][:10]
         saved = state["profile_meta"].setdefault("saved_competitions", [])
         if not any(x["competition_id"] == item["competition_id"] for x in saved):
             saved.append(item)

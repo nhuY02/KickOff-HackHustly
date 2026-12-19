@@ -154,9 +154,17 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
   const [newSkillInput, setNewSkillInput] = useState('');
 
   // 3. Editable reminder date & note for save_competition
-  const [editedReminderDate, setEditedReminderDate] = useState<string>(() =>
-    typeof afterObj?.reminder_before === 'string' ? afterObj.reminder_before : ''
-  );
+  const deadlineDateStr =
+    typeof afterObj?.reminder_before === 'string' ? afterObj.reminder_before.slice(0, 10) : '';
+  const todayDateStr = (() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  })();
+  const [editedReminderDate, setEditedReminderDate] = useState<string>(() => deadlineDateStr);
+  const [reminderError, setReminderError] = useState<string | null>(null);
   const [editedNote, setEditedNote] = useState('');
   const [shareInMatching, setShareInMatching] = useState(false);
 
@@ -233,8 +241,22 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
     }
 
     if (card.tool === 'save_competition') {
+      const targetDate = (editedReminderDate || deadlineDateStr).slice(0, 10);
+      if (targetDate && targetDate < todayDateStr) {
+        setReminderError(
+          `Không thể đặt ngày nhắc hạn trong quá khứ (${targetDate}). Hôm nay là ${todayDateStr}, vui lòng chọn từ hôm nay trở đi.`
+        );
+        return;
+      }
+      if (deadlineDateStr && targetDate && targetDate > deadlineDateStr) {
+        setReminderError(
+          `Ngày nhắc hạn (${targetDate}) phải trước hoặc đúng hạn nộp (${deadlineDateStr}).`
+        );
+        return;
+      }
+      setReminderError(null);
       await onDecide(card.approval_id, 'approve', {
-        reminder_at: editedReminderDate || undefined,
+        reminder_at: targetDate || undefined,
         note: editedNote.trim() || undefined,
       });
       return;
@@ -397,9 +419,32 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
                   id={`reminder-${card.approval_id}`}
                   type="date"
                   className="form-input"
+                  min={todayDateStr}
+                  max={deadlineDateStr || undefined}
                   value={editedReminderDate}
-                  onChange={(e) => setEditedReminderDate(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setEditedReminderDate(nextVal);
+                    if (nextVal && nextVal < todayDateStr) {
+                      setReminderError(
+                        `Không thể đặt ngày nhắc hạn trong quá khứ. Hôm nay là ${todayDateStr}.`
+                      );
+                    } else if (deadlineDateStr && nextVal && nextVal > deadlineDateStr) {
+                      setReminderError(
+                        `Ngày nhắc hạn phải trước hoặc đúng hạn nộp (${deadlineDateStr}).`
+                      );
+                    } else {
+                      setReminderError(null);
+                    }
+                  }}
                 />
+                {reminderError ? (
+                  <div style={{ fontSize: '0.74rem', color: '#f87171' }}>{reminderError}</div>
+                ) : (
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                    Chọn từ hôm nay ({todayDateStr}) đến hạn nộp ({deadlineDateStr || 'hạn chót'}).
+                  </div>
+                )}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label
@@ -557,7 +602,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
         <button
           type="button"
           className="btn btn-success btn-sm"
-          disabled={disabled}
+          disabled={disabled || (card.tool === 'save_competition' && isEditing && Boolean(reminderError))}
           onClick={() => void handleApprove()}
         >
           <Check size={14} />{' '}
