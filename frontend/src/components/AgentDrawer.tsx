@@ -745,9 +745,9 @@ function RecommendationCardView({
                   className="btn btn-sm"
                   style={{ flex: '1 1 135px' }}
                   onClick={() => onOpenTeammate?.(card.competition_id)}
-                  title="Xem trạng thái hàng chờ ghép nhóm tại tab Teammate"
+                  title="Xem trạng thái hàng chờ ghép nhóm tại tab Đồng đội"
                 >
-                  <Loader2 size={13} className="spin" /> Đang tìm · Mở Teammate
+                  <Loader2 size={13} className="spin" /> Đang tìm · Mở Đồng đội
                 </button>
                 {onCancelTeamMatch ? (
                   <button
@@ -782,7 +782,7 @@ function RecommendationCardView({
           </div>
           {isMatching && !isJoined && matchQueueStatus !== 'matched_pending' ? (
             <div style={{ fontSize: '0.72rem', color: 'var(--accent)', lineHeight: 1.4 }}>
-              Đang chờ người dùng khác cùng chọn cuộc thi này để ghép cặp 2 chiều. Mở tab <strong>Teammate</strong> để theo dõi trực tiếp hoặc tự lập nhóm mời bạn.
+              Đang chờ người dùng khác cùng chọn cuộc thi này để ghép cặp 2 chiều. Mở tab <strong>Đồng đội</strong> để theo dõi trực tiếp hoặc tự lập nhóm mời bạn.
             </div>
           ) : null}
         </div>

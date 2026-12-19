@@ -393,7 +393,7 @@ export function App() {
           );
         } else {
           setGlobalNotice(
-            `Đang tìm đồng đội cho ${res.contest_title ?? 'cuộc thi'} — bạn có thể theo dõi trực tiếp tại tab Teammate.`
+            `Đang tìm đồng đội cho ${res.contest_title ?? 'cuộc thi'} — bạn có thể theo dõi trực tiếp tại tab Đồng đội.`
           );
         }
       } catch (err) {
@@ -1151,7 +1151,7 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('home')}
             >
-              Home
+              Trang chủ
             </button>
             <button
               type="button"
@@ -1160,7 +1160,7 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('projects')}
             >
-              Projects
+              Dự án
             </button>
             <button
               type="button"
@@ -1169,7 +1169,7 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('activities')}
             >
-              Your Activities
+              Hoạt động
             </button>
             {TEAM_FEATURE_ENABLED ? (
               <button
@@ -1771,7 +1771,7 @@ export function App() {
           {notifications.filter((n) => n.type === 'team_update').length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Hoạt động nhóm Teammate
+                Hoạt động nhóm Đồng đội
               </div>
               {notifications
                 .filter((n) => n.type === 'team_update')
@@ -1876,7 +1876,7 @@ export function App() {
                       handleOpenTeammate(queueState.contest_id);
                     }}
                   >
-                    {queueState.status === 'matched_pending' ? 'Mở Teammate xác nhận' : 'Xem ở Teammate'}
+                    {queueState.status === 'matched_pending' ? 'Mở Đồng đội xác nhận' : 'Xem ở Đồng đội'}
                   </button>
                 </div>
               </div>

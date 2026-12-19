@@ -605,7 +605,7 @@ export function HustlyHomeView({
               key: 'action',
               done: hasTeamOrPortfolio,
               title: hasHistory ? 'Viết Case Study' : 'Ghép nhóm thi đấu',
-              cta: hasHistory ? 'Viết ngay' : onOpenTeammate ? 'Mở Teammate' : 'Xem cuộc thi',
+              cta: hasHistory ? 'Viết ngay' : onOpenTeammate ? 'Mở Đồng đội' : 'Xem cuộc thi',
               action: () => {
                 if (hasHistory) {
                   onAskAgent('Viết case study cho cuộc mình vừa thi');

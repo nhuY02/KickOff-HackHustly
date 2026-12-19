@@ -56,7 +56,7 @@ export function ActivitiesView({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <div>
-        <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Your Activities</h1>
+        <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Hoạt động của bạn</h1>
         <p style={{ margin: '0.2rem 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
           Đội thi đã ghép, cuộc thi đã lưu kèm nhắc hạn và lịch sử tham gia của bạn.
         </p>
