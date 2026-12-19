@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, CheckCircle2, LayoutTemplate, LogIn, LogOut, Users, X } from 'lucide-react';
+import { Activity, Bell, CheckCircle2, FolderKanban, Home, LayoutTemplate, LogIn, LogOut, Users, X } from 'lucide-react';
 import { TEAM_FEATURE_ENABLED, TEAM_TAB_LABEL, USE_MOCK, api, mockAgentApi } from './api';
 import { SKILL_LABELS } from './api/mockAgentData';
 import { HustlyHomeView } from './components/HustlyHomeView';
@@ -1151,6 +1151,7 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('home')}
             >
+              <Home size={15} />
               Home
             </button>
             <button
@@ -1160,6 +1161,7 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('projects')}
             >
+              <FolderKanban size={15} />
               Projects
             </button>
             <button
@@ -1169,6 +1171,7 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('activities')}
             >
+              <Activity size={15} />
               Your Activities
             </button>
             {TEAM_FEATURE_ENABLED ? (
@@ -1179,6 +1182,7 @@ export function App() {
                 title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
                 onClick={() => setActiveTab('template')}
               >
+                <LayoutTemplate size={15} />
                 {TEAM_TAB_LABEL}
               </button>
             ) : null}
@@ -1242,8 +1246,8 @@ export function App() {
                       minWidth: 17,
                       height: 17,
                       borderRadius: 999,
-                      background: 'var(--danger)',
-                      color: 'var(--accent-text)',
+                      background: '#ef4444',
+                      color: '#fff',
                       fontSize: '0.68rem',
                       fontWeight: 800,
                       display: 'grid',
@@ -1298,7 +1302,7 @@ export function App() {
                 style={{
                   cursor: 'pointer',
                   padding: '1rem 1.1rem',
-                  borderColor: showDemoOptions ? 'var(--accent-border)' : undefined,
+                  borderColor: showDemoOptions ? 'rgba(99, 102, 241, 0.7)' : undefined,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.35rem',
@@ -1306,7 +1310,7 @@ export function App() {
                   color: 'var(--text-primary)',
                 }}
               >
-                <strong style={{ fontSize: '0.96rem', color: 'var(--accent)' }}>1. Dùng thử hồ sơ mẫu</strong>
+                <strong style={{ fontSize: '0.96rem', color: '#a5b4fc' }}>1. Dùng thử hồ sơ mẫu</strong>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   Vào nhanh với 3 hồ sơ sinh viên có sẵn (IT, Marketing, Người mới) không cần đăng ký.
                 </span>
@@ -1326,7 +1330,7 @@ export function App() {
                   color: 'var(--text-primary)',
                 }}
               >
-                <strong style={{ fontSize: '0.96rem', color: 'var(--success)' }}>2. Tạo tài khoản / Đăng nhập thật</strong>
+                <strong style={{ fontSize: '0.96rem', color: '#34d399' }}>2. Tạo tài khoản / Đăng nhập thật</strong>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   Đăng ký bằng email thật, tự điền hồ sơ cá nhân, ghép đội và nhận thông báo tức thì.
                 </span>
@@ -1505,7 +1509,7 @@ export function App() {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 const prevOutline = el.style.outline;
                 const prevOffset = el.style.outlineOffset;
-                el.style.outline = '2px solid var(--accent)';
+                el.style.outline = '2px solid #818cf8';
                 el.style.outlineOffset = '4px';
                 window.setTimeout(() => {
                   el.style.outline = prevOutline;
@@ -1556,7 +1560,7 @@ export function App() {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--success)', fontWeight: 700, fontSize: '0.84rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#34d399', fontWeight: 700, fontSize: '0.84rem' }}>
               <Users size={16} />
               <span>{liveToast.notif.title}</span>
             </div>
@@ -1715,14 +1719,14 @@ export function App() {
                       padding: '0.75rem 0.85rem',
                       borderRadius: '10px',
                       background: 'var(--bg-canvas)',
-                      border: '1px solid var(--accent-border)',
+                      border: '1px solid rgba(129, 140, 248, 0.35)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.35rem',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                      <strong style={{ fontSize: '0.85rem', color: 'var(--accent)' }}>{n.title}</strong>
+                      <strong style={{ fontSize: '0.85rem', color: '#c7d2fe' }}>{n.title}</strong>
                       <span className={`badge ${n.type === 'deadline_reminder' ? 'badge-warn' : 'badge-info'}`}>
                         {n.type === 'deadline_reminder' ? 'Nhắc hạn' : 'Phù hợp'}
                       </span>
@@ -1836,7 +1840,7 @@ export function App() {
                   border: `1px solid ${
                     queueState.status === 'matched_pending'
                       ? 'rgba(251, 191, 36, 0.55)'
-                      : 'var(--accent-border)'
+                      : 'rgba(129, 140, 248, 0.45)'
                   }`,
                   display: 'flex',
                   flexDirection: 'column',
@@ -1844,7 +1848,7 @@ export function App() {
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                  <strong style={{ fontSize: '0.85rem', color: queueState.status === 'matched_pending' ? 'var(--warning)' : 'var(--accent)' }}>
+                  <strong style={{ fontSize: '0.85rem', color: queueState.status === 'matched_pending' ? '#fcd34d' : '#a5b4fc' }}>
                     {queueState.status === 'matched_pending'
                       ? `Đã tìm thấy đồng đội: ${queueState.contest_title ?? ''}`
                       : `Đang tìm đồng đội: ${queueState.contest_title ?? ''}`}
@@ -1907,7 +1911,7 @@ export function App() {
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                        <strong style={{ fontSize: '0.86rem', color: 'var(--success)' }}>{n.title}</strong>
+                        <strong style={{ fontSize: '0.86rem', color: '#34d399' }}>{n.title}</strong>
                         {!n.read ? <span className="badge badge-success">Mới</span> : null}
                       </div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{n.body}</div>
@@ -1964,7 +1968,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                style={{ paddingLeft: 0, color: 'var(--accent)' }}
+                style={{ paddingLeft: 0, color: '#a5b4fc' }}
                 onClick={() => setShowEmailPreview((prev) => !prev)}
               >
                 {showEmailPreview ? '▾ Ẩn mẫu Email tóm tắt định kỳ' : '▸ Xem trước mẫu Email tóm tắt định kỳ'}
@@ -2009,7 +2013,7 @@ export function App() {
                     Chỉ báo khi đáng — tổng hợp các cuộc thi đủ điều kiện &amp; độ phù hợp cao nhất tuần này:
                   </div>
                   {emailPreview.items.map((it, i) => (
-                    <div key={i} style={{ paddingLeft: '0.6rem', borderLeft: '2px solid var(--accent)' }}>
+                    <div key={i} style={{ paddingLeft: '0.6rem', borderLeft: '2px solid #6366f1' }}>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{it.title}</div>
                       <div style={{ color: 'var(--text-secondary)' }}>{it.body}</div>
                     </div>
@@ -2175,7 +2179,7 @@ export function App() {
               </div>
               <div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Giải thưởng</div>
-                <strong style={{ color: 'var(--warning)' }}>{viewingCompetition.prize}</strong>
+                <strong style={{ color: '#fbbf24' }}>{viewingCompetition.prize}</strong>
               </div>
               <div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Đối tượng</div>

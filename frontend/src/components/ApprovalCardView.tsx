@@ -295,7 +295,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
       {/* Before / After Human-Friendly Comparison */}
       <div className="diff-grid">
         <div className="diff-box diff-box-before">
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--danger)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f87171', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
             Hiện tại
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -306,7 +306,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
         </div>
 
         <div className="diff-box diff-box-after">
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--success)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#34d399', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
             Sau khi áp dụng
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-primary)' }}>
@@ -330,7 +330,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
             gap: '0.6rem',
           }}
         >
-          <div style={{ fontSize: '0.78rem', color: 'var(--accent)', fontWeight: 600 }}>
+          <div style={{ fontSize: '0.78rem', color: '#a5b4fc', fontWeight: 600 }}>
             Tùy chỉnh nhanh trước khi lưu (nội dung bạn tự sửa sẽ đánh dấu là Tự khai):
           </div>
 
@@ -401,7 +401,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
                   </button>
                 </div>
               ) : (
-                <div style={{ fontSize: '0.74rem', color: 'var(--warning)' }}>
+                <div style={{ fontSize: '0.74rem', color: '#fbbf24' }}>
                   Đã đủ 5 kỹ năng — bấm dấu × trên một kỹ năng nếu muốn thay bằng kỹ năng khác.
                 </div>
               )}
@@ -439,7 +439,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
                   }}
                 />
                 {reminderError ? (
-                  <div style={{ fontSize: '0.74rem', color: 'var(--danger)' }}>{reminderError}</div>
+                  <div style={{ fontSize: '0.74rem', color: '#f87171' }}>{reminderError}</div>
                 ) : (
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                     Chọn từ hôm nay ({todayDateStr}) đến hạn nộp ({deadlineDateStr || 'hạn chót'}).
@@ -571,7 +571,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
             checked={shareInMatching}
             disabled={disabled}
             onChange={(e) => setShareInMatching(e.target.checked)}
-            style={{ accentColor: 'var(--accent)', width: 15, height: 15 }}
+            style={{ accentColor: '#6366f1', width: 15, height: 15 }}
           />
           <span>
             Cho phép hiển thị tóm tắt đóng góp (chỉ số việc &amp; số cuộc thi, không dùng để xếp hạng) khi ghép nhóm sau này

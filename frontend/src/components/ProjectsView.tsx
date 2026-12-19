@@ -1,4 +1,4 @@
-import { ExternalLink, FileDown, PenLine } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileDown, FolderGit2, Sparkles } from 'lucide-react';
 import type { CaseStudy, Profile } from '../types';
 import { exportPortfolioAsPdf } from '../utils/exportPortfolioPdf';
 import { SourceBadge } from './SourceBadge';
@@ -34,18 +34,21 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
             className="btn btn-primary"
             onClick={() => onAskAgent('Viết case study cho cuộc mình vừa thi')}
           >
-            <PenLine size={15} />
+            <Sparkles size={15} />
             Nhờ trợ lý AI viết Case Study mới
           </button>
         </div>
       </div>
 
       {/* Approved Portfolio Case Studies (GET /me/portfolio) */}
-      <section className="card-plain">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
-          <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
-            Portfolio Case Studies đã duyệt ({portfolio.length})
-          </h2>
+      <section className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <CheckCircle2 size={18} color="#34d399" />
+            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+              Portfolio Case Studies đã duyệt ({portfolio.length})
+            </h2>
+          </div>
           <span className="badge badge-success">Chỉ hiển thị bản bạn đã xác nhận</span>
         </div>
 
@@ -70,8 +73,12 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
                     ) : null}
                   </div>
                   {cs.tech_stack && cs.tech_stack.length > 0 ? (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      {cs.tech_stack.join(' · ')}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      {cs.tech_stack.map((tech) => (
+                        <span key={tech} className="badge badge-info">
+                          {tech}
+                        </span>
+                      ))}
                     </div>
                   ) : null}
                 </div>
@@ -82,9 +89,9 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
                       key={`${cs.id}-claim-${idx}`}
                       style={{
                         padding: '0.65rem 0.8rem',
-                        borderRadius: 'var(--radius-sm)',
-                        background: 'var(--surface)',
-                        border: '1px solid var(--border)',
+                        borderRadius: '8px',
+                        background: 'var(--bg-canvas)',
+                        border: '1px solid var(--border-light)',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.3rem' }}>
@@ -107,9 +114,9 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
 
       {/* Team-Verified Contributions (if user approved adding to portfolio) */}
       {profile.contributions && profile.contributions.length > 0 ? (
-        <section className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
-            <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+        <section className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
               Điểm đóng góp từ dự án nhóm ({profile.contributions.length})
             </h2>
             <SourceBadge source="team" />
@@ -119,7 +126,7 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
               <article key={c.id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                   <strong style={{ fontSize: '0.95rem' }}>{c.contest_title}</strong>
-                  <span className="mono" style={{ fontWeight: 700, color: c.score !== null ? 'var(--success)' : 'var(--warning)' }}>
+                  <span className="mono" style={{ fontWeight: 800, color: c.score !== null ? '#34d399' : '#fbbf24' }}>
                     {c.score !== null ? `${c.score}/100` : 'Chưa đủ dữ liệu'}
                   </span>
                 </div>
@@ -133,10 +140,13 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
       ) : null}
 
       {/* Existing Profile Projects */}
-      <section id="section-projects" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
-        <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
-          Dự án cá nhân trên hồ sơ ({profile.projects.length})
-        </h2>
+      <section id="section-projects" className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
+          <FolderGit2 size={18} color="#a5b4fc" />
+          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+            Dự án cá nhân trên hồ sơ ({profile.projects.length})
+          </h2>
+        </div>
 
         {profile.projects.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>

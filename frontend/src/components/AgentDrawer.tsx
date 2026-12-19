@@ -8,6 +8,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Send,
+  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -453,9 +454,9 @@ function RunStepsBar({ run }: { run: Run }) {
 
   return (
     <div className="tool-stream-live" role="status" aria-live="polite">
-      <Loader2 size={14} className="spin" color="var(--accent)" style={{ flexShrink: 0 }} />
+      <Loader2 size={14} className="spin" color="#818cf8" style={{ flexShrink: 0 }} />
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent)' }}>
+        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#c7d2fe' }}>
           {latestStep ? `${TOOL_LABELS[latestStep.tool] ?? latestStep.tool}...` : 'Đang suy nghĩ và xử lý...'}
         </div>
         {latestStep ? (
@@ -524,7 +525,7 @@ function RecommendationCardView({
             {!card.eligible ? (
               <span className="badge badge-danger">Không đủ điều kiện</span>
             ) : (
-              <span style={{ fontSize: '0.73rem', color: 'var(--success)', fontWeight: 600 }}>
+              <span style={{ fontSize: '0.73rem', color: '#34d399', fontWeight: 600 }}>
                 ✓ Đủ điều kiện
               </span>
             )}
@@ -580,8 +581,8 @@ function RecommendationCardView({
               textAlign: 'left',
               padding: '0.55rem 0.75rem',
               borderRadius: '10px',
-              background: 'var(--accent-subtle)',
-              border: '1px solid var(--accent-border)',
+              background: 'rgba(99, 102, 241, 0.12)',
+              border: '1px solid rgba(99, 102, 241, 0.38)',
               cursor: 'pointer',
               color: 'inherit',
             }}
@@ -589,7 +590,7 @@ function RecommendationCardView({
             <div
               style={{
                 fontSize: '0.68rem',
-                color: 'var(--accent)',
+                color: '#a5b4fc',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
@@ -599,7 +600,7 @@ function RecommendationCardView({
               <span>ĐỘ SẴN SÀNG</span>
               <Info size={12} />
             </div>
-            <div className="mono" style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--accent)', marginTop: '0.15rem' }}>
+            <div className="mono" style={{ fontWeight: 800, fontSize: '1.1rem', color: '#818cf8', marginTop: '0.15rem' }}>
               {roundedReadiness !== null ? `${roundedReadiness}%` : '—'}
             </div>
           </button>
@@ -610,14 +611,14 @@ function RecommendationCardView({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.8rem' }}>
         {card.strengths.length > 0 ? (
           <div>
-            <strong style={{ color: 'var(--success)' }}>Điểm mạnh:</strong>{' '}
+            <strong style={{ color: '#34d399' }}>Điểm mạnh:</strong>{' '}
             <span style={{ color: 'var(--text-primary)' }}>{card.strengths.join(', ')}</span>
           </div>
         ) : null}
 
         {card.missing.length > 0 ? (
           <div>
-            <strong style={{ color: 'var(--warning)' }}>Cần bổ sung:</strong>{' '}
+            <strong style={{ color: '#fbbf24' }}>Cần bổ sung:</strong>{' '}
             <span style={{ color: 'var(--text-secondary)' }}>{card.missing.join(', ')}</span>
           </div>
         ) : null}
@@ -646,7 +647,7 @@ function RecommendationCardView({
               border: 'none',
               padding: 0,
               cursor: 'pointer',
-              color: 'var(--accent)',
+              color: '#a5b4fc',
               fontSize: '0.76rem',
               fontWeight: 600,
               display: 'inline-flex',
@@ -781,7 +782,7 @@ function RecommendationCardView({
             ) : null}
           </div>
           {isMatching && !isJoined && matchQueueStatus !== 'matched_pending' ? (
-            <div style={{ fontSize: '0.72rem', color: 'var(--accent)', lineHeight: 1.4 }}>
+            <div style={{ fontSize: '0.72rem', color: '#a5b4fc', lineHeight: 1.4 }}>
               Đang chờ người dùng khác cùng chọn cuộc thi này để ghép cặp 2 chiều. Mở tab <strong>Teammate</strong> để theo dõi trực tiếp hoặc tự lập nhóm mời bạn.
             </div>
           ) : null}
@@ -892,8 +893,8 @@ export function AgentDrawer({
         onClick={() => onOpenChange(true)}
         aria-label="Mở Hustly AI Agent"
       >
-        <MessageSquare size={16} />
-        <span>AI Agent</span>
+        <Bot size={20} />
+        <span>Hustly AI Agent</span>
         {needsAttention ? <span className="agent-pulse-dot" aria-hidden="true" /> : null}
       </button>
     );
@@ -911,13 +912,13 @@ export function AgentDrawer({
             style={{
               width: 32,
               height: 32,
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--accent)',
+              borderRadius: 10,
+              background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
               display: 'grid',
               placeItems: 'center',
             }}
           >
-            <Bot size={18} color="var(--accent-text)" />
+            <Bot size={18} color="#fff" />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 800, fontSize: '0.94rem', lineHeight: 1.2 }}>
@@ -926,7 +927,7 @@ export function AgentDrawer({
             <div
               style={{
                 fontSize: '0.73rem',
-                color: 'var(--accent)',
+                color: '#a5b4fc',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -1041,7 +1042,7 @@ export function AgentDrawer({
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      <MessageSquare size={13} color="var(--accent)" style={{ flexShrink: 0 }} />
+                      <MessageSquare size={13} color="#818cf8" style={{ flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.title}</span>
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -1054,7 +1055,7 @@ export function AgentDrawer({
                     aria-label="Xóa cuộc trò chuyện này"
                     onClick={() => onDeleteHistory(item.id)}
                   >
-                    <Trash2 size={14} color="var(--danger)" />
+                    <Trash2 size={14} color="#f87171" />
                   </button>
                 </div>
               ))
@@ -1065,7 +1066,7 @@ export function AgentDrawer({
         {runs.length === 0 && !busy ? (
           <div className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.9rem' }}>
-              <MessageSquare size={16} color="var(--accent)" />
+              <Sparkles size={16} color="#a5b4fc" />
               <span>Bạn muốn trợ lý AI hỗ trợ điều gì?</span>
             </div>
             <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
@@ -1120,11 +1121,11 @@ export function AgentDrawer({
                 alignSelf: 'flex-end',
                 maxWidth: '88%',
                 padding: '0.55rem 0.85rem',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--accent)',
-                color: 'var(--accent-text)',
+                borderRadius: '14px 14px 4px 14px',
+                background: 'var(--brand-primary)',
+                color: '#fff',
                 fontSize: '0.85rem',
-                fontWeight: 600,
+                fontWeight: 500,
               }}
             >
               {prompt.replace(/\s*\(mã\s+[0-9a-f]{12,}\)/gi, '')}
@@ -1211,8 +1212,8 @@ export function AgentDrawer({
                     style={{
                       padding: '0.85rem',
                       borderRadius: '12px',
-                      background: 'var(--accent-subtle)',
-                      border: '1px solid var(--accent-border)',
+                      background: 'rgba(99, 102, 241, 0.14)',
+                      border: '1px solid rgba(99, 102, 241, 0.45)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.6rem',
@@ -1220,7 +1221,7 @@ export function AgentDrawer({
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                       <span className="badge badge-info">Câu hỏi làm rõ</span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
+                      <span style={{ fontSize: '0.75rem', color: '#a5b4fc', fontWeight: 600 }}>
                         {SKILL_LABELS[card.skill_code] ?? card.skill_code}
                       </span>
                     </div>
@@ -1302,7 +1303,7 @@ export function AgentDrawer({
                         }
                         style={{ flex: 1, fontSize: '0.78rem', padding: '0.5rem 0.75rem' }}
                       >
-                        <MessageSquare size={14} />
+                        <Sparkles size={14} />
                         Đưa vào Portfolio
                       </button>
                     </div>
@@ -1336,11 +1337,11 @@ export function AgentDrawer({
                       >
                         <strong>{m.name ?? m.user_id}</strong>
                         <div>
-                          <strong style={{ color: 'var(--success)' }}>Điểm mạnh:</strong>{' '}
+                          <strong style={{ color: '#34d399' }}>Điểm mạnh:</strong>{' '}
                           {m.strengths.join(', ') || 'Chưa có'}
                         </div>
                         <div>
-                          <strong style={{ color: 'var(--warning)' }}>Phần còn thiếu:</strong>{' '}
+                          <strong style={{ color: '#fbbf24' }}>Phần còn thiếu:</strong>{' '}
                           {m.missing.join(', ') || 'Không thiếu kỹ năng chính'}
                         </div>
                       </div>
@@ -1389,7 +1390,7 @@ export function AgentDrawer({
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                       <SourceBadge source="team" />
-                      <span className="mono" style={{ fontWeight: 800, fontSize: '1rem', color: card.score !== null ? 'var(--success)' : 'var(--warning)' }}>
+                      <span className="mono" style={{ fontWeight: 800, fontSize: '1rem', color: card.score !== null ? '#34d399' : '#fbbf24' }}>
                         {card.score !== null ? `${card.score}/100` : 'Chưa đủ dữ liệu'}
                       </span>
                     </div>
@@ -1431,11 +1432,11 @@ export function AgentDrawer({
                   alignSelf: 'flex-end',
                   maxWidth: '88%',
                   padding: '0.55rem 0.85rem',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'var(--accent)',
-                  color: 'var(--accent-text)',
+                  borderRadius: '14px 14px 4px 14px',
+                  background: 'var(--brand-primary)',
+                  color: '#ffffff',
                   fontSize: '0.84rem',
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {pendingPrompt}
@@ -1452,10 +1453,10 @@ export function AgentDrawer({
                 padding: '0.35rem 0.2rem',
                 fontSize: '0.82rem',
                 fontWeight: 500,
-                color: 'var(--accent)',
+                color: '#a5b4fc',
               }}
             >
-              <Loader2 size={14} className="spin" color="var(--accent)" style={{ flexShrink: 0 }} />
+              <Loader2 size={14} className="spin" color="#818cf8" style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {streamStatusText || 'Trợ lý AI đang phân tích yêu cầu của bạn...'}
               </span>
@@ -1567,7 +1568,7 @@ export function AgentDrawer({
                     className="mono"
                     style={{
                       fontWeight: 800,
-                      color: row.points > 0 ? 'var(--success)' : row.points < 0 ? 'var(--danger)' : 'var(--text-muted)',
+                      color: row.points > 0 ? '#34d399' : row.points < 0 ? '#f87171' : 'var(--text-muted)',
                     }}
                   >
                     {row.points > 0 ? `+${row.points}` : row.points}
