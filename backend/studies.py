@@ -10,8 +10,15 @@ from backend.evidence import PATTERNS, REPO, uid
 from backend.scoring import LABELS
 from backend.llm import ModelFormatError, UnsafeInput, chat
 
-PREFIX = {"role": "Vai trò", "result": "Kết quả", "experience": "Kinh nghiệm",
-          "commit": "Commit GitHub"}
+PREFIX = {
+    "role": "Vai trò",
+    "result": "Kết quả",
+    "experience": "Kinh nghiệm",
+    "topic": "Đề tài",
+    "tech": "Công nghệ sử dụng",
+    "task": "Việc đã hoàn thành",
+    "commit": "Commit GitHub",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -79,23 +86,53 @@ def model_items(model, instruction, data, field):
     return result
 
 
-def collect(payload, state):
+def collect(payload, state, *, team_summary=None, include_commits=True):
     evidence = {}
-    for field in ("role", "result", "experience"):
+    for field in ("role", "result"):
         for sentence in re.split(r"[\n;]+|(?<=[.!?])\s+", getattr(payload, field)):
             if len(sentence.strip()) > 1900:
                 raise HTTPException(422, "Mỗi ý cần ngắn hơn 1.901 ký tự.")
             if sentence.strip():
-                evidence[uid()] = dict(field=field, quote=sentence.strip(), source="self")
-    if payload.repo_url:
+                evidence[uid()] = dict(field=field, quote=sentence.strip(), source="team" if team_summary else "self")
+    if isinstance(team_summary, dict):
+        if team_summary.get("topic_title"):
+            topic_text = team_summary["topic_title"]
+            if team_summary.get("topic_summary"):
+                topic_text = f"{topic_text} — {team_summary['topic_summary']}"
+            evidence[uid()] = dict(field="topic", quote=topic_text[:500], source="team")
+        tech_list = [t for t in (team_summary.get("suggested_tech") or []) if t]
+        if tech_list:
+            evidence[uid()] = dict(field="tech", quote=", ".join(tech_list[:8]), source="team")
+        for task in (team_summary.get("tasks_done") or [])[:5]:
+            t_title = str(task.get("title") or "").strip()
+            t_id = str(task.get("id") or "").strip()
+            if not t_title:
+                continue
+            label = f"[{t_id}] {t_title}" if t_id else t_title
+            if len(evidence) < 10:
+                evidence[uid()] = dict(field="task", quote=label[:400], source="team")
+    for sentence in re.split(r"[\n;]+|(?<=[.!?])\s+", getattr(payload, "experience")):
+        if len(sentence.strip()) > 1900:
+            raise HTTPException(422, "Mỗi ý cần ngắn hơn 1.901 ký tự.")
+        if sentence.strip() and len(evidence) < 12:
+            # Skip generic experience sentence duplicates when real team tasks already exist
+            if team_summary and team_summary.get("tasks_done") and sentence.strip() in {
+                e["quote"] for e in evidence.values()
+            }:
+                continue
+            evidence[uid()] = dict(field="experience", quote=sentence.strip(), source="self")
+    if payload.repo_url and include_commits:
         match = re.fullmatch(rf"https://github\.com/({REPO})/?", payload.repo_url, re.I | re.ASCII)
         if not match or match[1].split("/")[1].lower().removesuffix(".git") in {"", ".", ".."}:
             raise HTTPException(422, "Cần URL kho mã GitHub công khai.")
         name = match[1].lower().removesuffix(".git")
         if not evidence and not state["repos"].get(name):
             raise HTTPException(422, "Chưa có commit đúng tác giả. Quét GitHub hoặc nhập trải nghiệm.")
-        for commit in state["repos"].get(name, [])[:3]:
-            evidence[uid()] = dict(field="commit", source="github", repo=name, **commit)
+        has_team_tasks = bool(isinstance(team_summary, dict) and team_summary.get("tasks_done"))
+        if not has_team_tasks:
+            for commit in state["repos"].get(name, [])[:3]:
+                if len(evidence) < 12:
+                    evidence[uid()] = dict(field="commit", source="github", repo=name, **commit)
     if not evidence:
         raise HTTPException(422, "Cần ít nhất một bằng chứng về trải nghiệm.")
     if len(evidence) > 12:

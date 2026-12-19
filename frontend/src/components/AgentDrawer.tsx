@@ -1242,30 +1242,58 @@ export function AgentDrawer({
                   <div
                     key={`${run.id}-card-${cIdx}`}
                     className="card-elevated"
-                    style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span className="badge badge-info">Bản nháp Case Study (đã đối chiếu bằng chứng)</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <span className="badge badge-info">
+                        {card.title ? `Bản nháp: ${card.title}` : 'Bản nháp Case Study (đã đối chiếu bằng chứng)'}
+                      </span>
                     </div>
-                    {card.claims.map((cl, clIdx) => (
-                      <div
-                        key={clIdx}
-                        style={{
-                          padding: '0.55rem 0.7rem',
-                          borderRadius: '8px',
-                          background: 'var(--bg-canvas)',
-                          border: '1px solid var(--border-light)',
-                          fontSize: '0.81rem',
-                        }}
-                      >
-                        <div>{cl.text}</div>
-                        <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                          {cl.evidence_ids.length > 0
-                            ? `Đối chiếu từ ${cl.evidence_ids.length} bằng chứng gốc`
-                            : 'Nội dung tự khai'}
+                    {card.claims.map((cl, clIdx) => {
+                      const sourceLabel =
+                        cl.source === 'team'
+                          ? 'Xác nhận từ nhóm thi'
+                          : cl.source === 'github'
+                            ? 'Đối chiếu từ GitHub'
+                            : cl.source === 'organizer'
+                              ? 'BTC xác nhận'
+                              : cl.evidence_ids.length > 0
+                                ? `Đối chiếu từ ${cl.evidence_ids.length} bằng chứng gốc`
+                                : 'Nội dung tự khai';
+                      return (
+                        <div
+                          key={clIdx}
+                          style={{
+                            padding: '0.55rem 0.7rem',
+                            borderRadius: '8px',
+                            background: 'var(--bg-canvas)',
+                            border: '1px solid var(--border-light)',
+                            fontSize: '0.81rem',
+                          }}
+                        >
+                          <div>{cl.text}</div>
+                          <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <span>{sourceLabel}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', paddingTop: '0.25rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void onSendPrompt(
+                            `Đưa bản nháp Case Study ${card.title ? `"${card.title}" ` : ''}(mã ${card.id}) vào Portfolio để mình duyệt`
+                          )
+                        }
+                        style={{ flex: 1, fontSize: '0.78rem', padding: '0.5rem 0.75rem' }}
+                      >
+                        <Sparkles size={14} />
+                        Đưa vào Portfolio
+                      </button>
+                    </div>
                   </div>
                 );
               }
@@ -1332,7 +1360,7 @@ export function AgentDrawer({
                       >
                         <div style={{ fontWeight: 700 }}>{t.title}</div>
                         <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                          Phụ trách: {t.assignee_id} · Trọng số: {t.weight}
+                          Phụ trách: {t.assignee_name || (t.assignee_id.startsWith('acc-') ? 'Thành viên nhóm' : t.assignee_id)} · Trọng số: {t.weight}
                         </div>
                       </div>
                     ))}

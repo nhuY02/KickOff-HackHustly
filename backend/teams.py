@@ -24,13 +24,87 @@ def memberships(db, owner):
     ).order_by(Team.id)).all()
 
 
+TEAM_KEYWORDS = (
+    "nhóm", "team", "kế hoạch", "phân công", "chia việc", "đầu việc",
+    "tiến độ", "đóng góp", "backlog", "task", "thành viên", "chủ nhóm",
+    "trưởng nhóm", "bảng việc", "plan", "bầu nhóm trưởng", "nhóm trưởng",
+)
+PERSONAL_KEYWORDS = (
+    "case study", "portfolio", "hồ sơ cá nhân", "gợi ý cuộc thi",
+    "cuộc thi nào", "lưu cuộc thi", "nhắc hạn", "thiếu gì để thi",
+    "cuộc mình vừa thi", "viết case study", "xuất bản",
+)
+
+
 def for_agent(db, owner, message):
     if not settings.team_feature_enabled:
         return None
     choices = memberships(db, owner)
+    if not choices:
+        return None
+    msg = (message or "").casefold()
+    explicit_team = [t for t in choices if t.name.casefold() in msg or t.id in (message or "")]
+    if explicit_team:
+        return WorkspaceTeam(db, owner, explicit_team[0].id) if len(explicit_team) == 1 else None
+    has_team_kw = any(kw in msg for kw in TEAM_KEYWORDS)
+    has_personal_kw = any(kw in msg for kw in PERSONAL_KEYWORDS)
+    if has_personal_kw and not has_team_kw:
+        return None
+    if not has_team_kw and (owner.state.get("chat_history") or []):
+        # Ongoing personal conversation (e.g. "tất cả" answering AI's Case Study prompt)
+        return None
     if len(choices) > 1:
-        choices = [t for t in choices if t.name.casefold() in message.casefold() or t.id in message]
-    return WorkspaceTeam(db, owner, choices[0].id) if len(choices) == 1 else None
+        return None
+    team = choices[0]
+    if not has_team_kw and team.status in ("submitted", "finalized"):
+        return None
+    return WorkspaceTeam(db, owner, team.id)
+
+
+def completed_summaries(db, owner):
+    """Read-only summary of submitted/finalized teams for personal Case Study grounding (no fabrication)."""
+    if not settings.team_feature_enabled:
+        return []
+    user_id = owner.state["user"]["id"]
+    results = []
+    for team in memberships(db, owner):
+        if team.status not in ("submitted", "finalized"):
+            continue
+        contest = db.get(Competition, team.contest_id)
+        member = db.scalar(select(TeamMember).where(
+            TeamMember.team_id == team.id, TeamMember.user_id == user_id))
+        if not contest or not member:
+            continue
+        tstate = team.state or {}
+        topic = tstate.get("topic") if isinstance(tstate.get("topic"), dict) else {}
+        plans = tstate.get("plans") or []
+        plan = plans[-1] if plans else None
+        tasks_done = []
+        if isinstance(plan, dict):
+            for t in plan.get("tasks") or []:
+                if t.get("assignee_id") == user_id and t.get("status") == "done":
+                    tasks_done.append({
+                        "id": str(t.get("id") or ""),
+                        "title": str(t.get("title") or "").strip(),
+                        "description": str(t.get("description") or "").strip(),
+                    })
+        contrib = (tstate.get("contributions") or {}).get(user_id)
+        score = contrib.get("score") if isinstance(contrib, dict) else None
+        results.append({
+            "team_id": team.id,
+            "team_name": team.name,
+            "competition_id": contest.id,
+            "competition_title": contest.title,
+            "role": "Trưởng nhóm" if member.role == "leader" else "Thành viên",
+            "topic_title": str(topic.get("title") or "").strip(),
+            "topic_summary": str(topic.get("summary") or "").strip(),
+            "suggested_tech": [str(x).strip() for x in (tstate.get("suggested_tech") or []) if str(x).strip()],
+            "submission_link": team.submission_link or "",
+            "contribution_score": score,
+            "tasks_done": tasks_done,
+            "tasks_done_count": len(tasks_done),
+        })
+    return results
 
 
 def create(db, owner, contest):

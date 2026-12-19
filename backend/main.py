@@ -798,7 +798,8 @@ def edit(study_id: str, body: inputs.Update, owner: Owner):
 @app.post("/api/agent/runs")
 def start_agent_run(body: inputs.AgentRunRequest, db: DB, owner: Owner):
     team = teams.for_agent(db, owner, body.message)
-    run = agent.run_agent(body.message, owner.state, catalog(db), team=team)
+    completed = teams.completed_summaries(db, owner)
+    run = agent.run_agent(body.message, owner.state, catalog(db), team=team, completed_teams=completed)
     save(owner)
     return run
 
@@ -848,11 +849,13 @@ async def start_agent_run_stream(
                 if not owner or owner.expires <= time():
                     raise HTTPException(401, "Phiên không hợp lệ.")
                 team = teams.for_agent(db, owner, body.message)
+                completed = teams.completed_summaries(db, owner)
                 run = agent.run_agent(
                     body.message,
                     owner.state,
                     catalog(db),
                     team=team,
+                    completed_teams=completed,
                     on_progress=push,
                     on_delta=push_delta,
                     cancel_event=cancel_event,

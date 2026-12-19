@@ -565,6 +565,18 @@ def approve_report(ctx, record, edited):
     return "Đã xác nhận hoàn thành việc." if independent else f"Đã ghi nhận. {SOLO}."
 
 
+def _with_member_names(ctx, tasks):
+    """Attach readable assignee_name for display cards without mutating validated plan records."""
+    names = {}
+    for user_id in ctx.members:
+        prof = ctx.db.get(DemoProfile, user_id)
+        names[user_id] = prof.name if prof else user_id
+    return [
+        {**t, "assignee_name": names.get(t.get("assignee_id"), t.get("assignee_id"))}
+        for t in tasks
+    ]
+
+
 def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
     if name == "propose_contribution":
         return contributions.propose(ctx, run_id, cards)
@@ -580,7 +592,7 @@ def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
         cards.append(dict(type="text", text=f"{view['name']} có {len(view['members'])} thành viên "
                           f"và {len(view['tasks'])} việc trong kế hoạch đã duyệt."))
         if ctx.plan:
-            cards.append(dict(type="team_plan", plan_id=ctx.plan["id"], tasks=view["tasks"]))
+            cards.append(dict(type="team_plan", plan_id=ctx.plan["id"], tasks=_with_member_names(ctx, view["tasks"])))
         # Keep task descriptions, quotes and consent evidence out of the tool-enabled model.
         result = dict(status=ctx.team.status, members=[
             dict(member_id=u, role=m.role, cv_consent=m.cv_consent) for u, m in ctx.members.items()],
@@ -599,7 +611,7 @@ def execute(ctx: WorkspaceTeam, name, args, run_id, cards):
         return {"analyzed": len(analysis["members"])}, "Đã đối chiếu kỹ năng với yêu cầu thi.", None
     if name == "draft_team_plan":
         plan = draft(ctx)
-        cards.append(plan)
+        cards.append({**plan, "tasks": _with_member_names(ctx, plan["tasks"])})
         return {"plan_id": plan["plan_id"]}, "Đã lập bản nháp phân công.", None
     if name == "save_team_plan":
         cards.append(save_plan(ctx, run_id, args.plan_id))

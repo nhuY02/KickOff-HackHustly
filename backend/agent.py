@@ -768,6 +768,7 @@ def _execute_tool(
     run_id: str,
     cards: list[dict[str, Any]],
     team=None,
+    completed_teams: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], str, str | None]:
     """Execute a validated tool. Returns (result_dict, summary, pause_status)."""
     validator = TOOL_VALIDATORS.get(name)
@@ -788,6 +789,8 @@ def _execute_tool(
 
     if name == "get_profile":
         profile = build_profile_view(state)
+        if completed_teams:
+            profile["completed_team_work"] = completed_teams
         return profile, "Đọc hồ sơ.", None
 
     if name == "search_competitions":
@@ -906,29 +909,56 @@ def _execute_tool(
                 h
                 for h in state["profile_meta"].get("competitions_history", [])
                 if h["id"] == args.competition_id
+                or h.get("competition_id") == args.competition_id
                 or (args.competition_title and h["title"].lower() == args.competition_title.lower())
             ),
             None,
         )
-        comp_id = comp["id"] if comp else (hist["id"] if hist else args.competition_id)
+        team_summary = None
+        if completed_teams:
+            team_summary = next(
+                (
+                    ts for ts in completed_teams
+                    if ts["competition_id"] == args.competition_id
+                    or ts["team_id"] == args.competition_id
+                    or (hist and hist.get("team_id") == ts["team_id"])
+                    or (args.competition_title and ts["competition_title"].lower() == args.competition_title.lower())
+                    or (comp and ts["competition_id"] == comp["id"])
+                ),
+                None,
+            )
+        comp_id = comp["id"] if comp else (
+            team_summary["competition_id"] if team_summary else (hist["id"] if hist else args.competition_id)
+        )
         comp_title = (
             comp["title"]
             if comp
             else (
-                hist["title"]
-                if hist
-                else (args.competition_title.strip() or args.competition_id)
+                team_summary["competition_title"]
+                if team_summary
+                else (
+                    hist["title"]
+                    if hist
+                    else (args.competition_title.strip() or args.competition_id)
+                )
             )
         )
+        role_text = args.role
+        result_text = args.result
+        if team_summary:
+            if not role_text or role_text == "Thành viên nhóm dự thi":
+                role_text = team_summary.get("role") or role_text
+            if (not result_text or result_text == "Hoàn thành sản phẩm dự thi") and team_summary.get("contribution_score") is not None:
+                result_text = f"Đã hoàn thành · Điểm đóng góp {team_summary['contribution_score']}/100 ({team_summary['tasks_done_count']} việc đã duyệt)"
         from backend.inputs import Draft
         draft_payload = Draft(
             competition_id=comp_id,
-            role=args.role,
-            result=args.result,
+            role=role_text,
+            result=result_text,
             experience=args.experience,
             repo_url=args.repo_url,
         )
-        ev = studies.collect(draft_payload, state)
+        ev = studies.collect(draft_payload, state, team_summary=team_summary)
         state["evidence"].update(ev)
         originals = {k: state["evidence"][k] for k in ev}
         study, _fallback = studies.write_study(comp_id, originals)
@@ -937,9 +967,23 @@ def _execute_tool(
         cards.append({
             "type": "case_study",
             "id": study["id"],
-            "claims": [{"text": c["text"], "evidence_ids": c["evidence_ids"]} for c in study["claims"]],
+            "title": study["title"],
+            "claims": [
+                {
+                    "text": c["text"],
+                    "evidence_ids": c["evidence_ids"],
+                    "source": c.get("source", "self"),
+                }
+                for c in study["claims"]
+            ],
         })
-        return {"study_id": study["id"], "competition_title": comp_title, "claims_count": len(study["claims"])}, f"Đã soạn bản nháp Case Study cho {comp_title} ({len(study['claims'])} nhận định đã đối chiếu).", None
+        return {
+            "study_id": study["id"],
+            "competition_title": comp_title,
+            "claims_count": len(study["claims"]),
+            "used_team_tasks": len(team_summary.get("tasks_done", [])) if team_summary else 0,
+            "topic_title": team_summary.get("topic_title", "") if team_summary else "",
+        }, f"Đã soạn bản nháp Case Study cho {comp_title} ({len(study['claims'])} nhận định đã đối chiếu).", None
 
     if name == "update_profile":
         assert isinstance(args, UpdateProfileArgs)
@@ -1020,7 +1064,8 @@ TOOL_PROGRESS_LABELS: dict[str, str] = {
 
 
 def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, Any]],
-              *, team=None, on_progress=None, on_delta=None, cancel_event=None) -> dict[str, Any]:
+              *, team=None, completed_teams: list[dict[str, Any]] | None = None,
+              on_progress=None, on_delta=None, cancel_event=None) -> dict[str, Any]:
     """Run the Vilao tool-calling agent loop up to MAX_AGENT_STEPS."""
     def emit(stage: str, text: str, tool: str | None = None) -> None:
         if on_progress:
@@ -1045,18 +1090,32 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
         run_id = f"tr-{team.team.id}-{uid()}"
         schemas = [s for s in team_tools.SCHEMAS if s["function"]["name"] in ("get_team", "report_task_done")]
     else:
-        schemas = [s for s in TOOL_SCHEMAS if s["function"]["name"] != "report_task_done"
-                   and (team or s["function"]["name"] not in team_tools.TOOLS)]
+        finished_team = team is not None and team.team.status in ("submitted", "finalized")
+        schemas = [
+            s for s in TOOL_SCHEMAS
+            if s["function"]["name"] != "report_task_done"
+            and (team or s["function"]["name"] not in team_tools.TOOLS)
+            and not (finished_team and s["function"]["name"] in ("draft_team_plan", "save_team_plan"))
+        ]
     today_str = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
     prompt = f"{SYSTEM_PROMPT}\nNgày hiện tại của hệ thống là {today_str} (dùng để phân biệt cuộc thi sắp tới, năm sau hay đã qua)."
     if team:
-        prompt += ("\nKhi người dùng hỏi về nhóm thi, chỉ dùng công cụ nhóm. "
-                   "KHÔNG hỏi ngược lại hay xin xác nhận thêm bằng văn bản khi Trưởng nhóm đã chốt đề tài hoặc yêu cầu chia việc/lập kế hoạch. "
-                   "Hãy thực thi trọn chuỗi trong cùng lượt chạy: gọi analyze_member (nếu cần), sau đó gọi NGAY draft_team_plan để chia đầu việc cụ thể cho từng thành viên theo hồ sơ năng lực và đề tài đã chốt, "
-                   "rồi gọi NGAY save_team_plan với đúng plan_id vừa nhận để trình thẻ duyệt (HITL) cho Trưởng nhóm. "
-                   "Để chốt đóng góp dùng propose_contribution. Thành viên xem đề xuất bằng get_team. "
-                   "Đưa đóng góp đã xác nhận vào hồ sơ bằng add_contribution_to_profile. "
-                   "Không tự xác nhận thao tác, nhận định cá nhân hay tự tính điểm.")
+        if team.team.status in ("forming", "working"):
+            prompt += ("\nKhi người dùng hỏi về nhóm thi, chỉ dùng công cụ nhóm. "
+                       "KHÔNG hỏi ngược lại hay xin xác nhận thêm bằng văn bản khi Trưởng nhóm đã chốt đề tài hoặc yêu cầu chia việc/lập kế hoạch. "
+                       "Hãy thực thi trọn chuỗi trong cùng lượt chạy: gọi analyze_member (nếu cần), sau đó gọi NGAY draft_team_plan để chia đầu việc cụ thể cho từng thành viên theo hồ sơ năng lực và đề tài đã chốt, "
+                       "rồi gọi NGAY save_team_plan với đúng plan_id vừa nhận để trình thẻ duyệt (HITL) cho Trưởng nhóm. "
+                       "Để chốt đóng góp dùng propose_contribution. Thành viên xem đề xuất bằng get_team. "
+                       "Đưa đóng góp đã xác nhận vào hồ sơ bằng add_contribution_to_profile. "
+                       "Không tự xác nhận thao tác, nhận định cá nhân hay tự tính điểm.")
+        else:
+            prompt += ("\nNhóm thi hiện tại đã nộp bài/hoàn tất. KHÔNG lập kế hoạch mới. "
+                       "Nếu người dùng hỏi về điểm đóng góp hoặc đưa đóng góp vào hồ sơ nhóm thì dùng công cụ nhóm (propose_contribution / get_team / add_contribution_to_profile). "
+                       "Nếu người dùng hỏi về Case Study cá nhân hoặc lưu Portfolio thì dùng draft_case_study và publish_portfolio.")
+    if completed_teams and not progress:
+        prompt += ("\nKhi soạn Case Study cho cuộc thi đã tham gia, hãy gọi get_profile trước để đọc completed_team_work "
+                   "(đề tài, công nghệ đã thống nhất, và các đầu việc thực tế đã được duyệt của người dùng) rồi gọi draft_case_study — "
+                   "KHÔNG tự nói 'hồ sơ chưa ghi bạn làm cụ thể việc gì' nếu completed_team_work đã có việc đã hoàn thành.")
     history = [] if (progress or team is not None) else state.get("chat_history", [])[-6:]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": prompt},
@@ -1123,7 +1182,7 @@ def run_agent(message: str, state: dict[str, Any], competitions: list[dict[str, 
                         tool=fn_name,
                     )
                     result, summary, pause = _execute_tool(
-                        fn_name, fn_args, state, competitions, run_id, cards, team
+                        fn_name, fn_args, state, competitions, run_id, cards, team, completed_teams
                     )
                     emit("tool_done", summary, tool=fn_name)
                     steps.append({"tool": fn_name, "status": "ok", "summary": summary})

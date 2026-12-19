@@ -177,7 +177,8 @@ export interface ApprovalCard {
 export interface CaseStudyCard {
   type: 'case_study';
   id: string;
-  claims: { text: string; evidence_ids: string[] }[];
+  title?: string;
+  claims: { text: string; evidence_ids: string[]; source?: EvidenceSource | string }[];
 }
 
 export interface TeamAnalysisCard {
@@ -203,6 +204,7 @@ export interface TeamPlanCard {
     title: string;
     description?: string;
     assignee_id: string;
+    assignee_name?: string;
     skill_codes: string[];
     weight: number;
   }[];
