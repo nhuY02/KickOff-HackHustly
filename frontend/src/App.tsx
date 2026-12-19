@@ -47,8 +47,46 @@ export function App() {
   const [portfolio, setPortfolio] = useState<CaseStudy[]>([]);
 
   const [agentOpen, setAgentOpen] = useState(false);
-  const [runs, setRuns] = useState<{ prompt: string; run: Run }[]>([]);
-  const [chatHistory, setChatHistory] = useState<ChatSessionRecord[]>([]);
+  type ChatScope = 'home' | 'projects';
+  const [runsByScope, setRunsByScope] = useState<Record<ChatScope, { prompt: string; run: Run }[]>>({
+    home: [],
+    projects: [],
+  });
+  const [historyByScope, setHistoryByScope] = useState<Record<ChatScope, ChatSessionRecord[]>>({
+    home: [],
+    projects: [],
+  });
+  const chatScope: ChatScope = activeTab === 'projects' ? 'projects' : 'home';
+  const runs = runsByScope[chatScope];
+  const chatHistory = historyByScope[chatScope];
+  const setRunsFor = useCallback(
+    (
+      scope: ChatScope,
+      updater:
+        | { prompt: string; run: Run }[]
+        | ((prev: { prompt: string; run: Run }[]) => { prompt: string; run: Run }[])
+    ) => {
+      setRunsByScope((prev) => ({
+        ...prev,
+        [scope]: typeof updater === 'function' ? updater(prev[scope]) : updater,
+      }));
+    },
+    []
+  );
+  const setHistoryFor = useCallback(
+    (scope: ChatScope, updater: (prev: ChatSessionRecord[]) => ChatSessionRecord[]) => {
+      setHistoryByScope((prev) => ({ ...prev, [scope]: updater(prev[scope]) }));
+    },
+    []
+  );
+  const resetAllChats = useCallback(() => {
+    setRunsByScope({ home: [], projects: [] });
+    setHistoryByScope({ home: [], projects: [] });
+    lastBackendScopeRef.current = null;
+  }, []);
+  const chatScopeRef = useRef<ChatScope>(chatScope);
+  const lastBackendScopeRef = useRef<ChatScope | null>(null);
+  chatScopeRef.current = chatScope;
   const [agentBusy, setAgentBusy] = useState(false);
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
   const [streamStatusText, setStreamStatusText] = useState<string | null>(null);
@@ -143,8 +181,7 @@ export function App() {
         setProfile(nextProfile);
         setCompetitions(compsRes.items);
         setPortfolio(portRes.items);
-        setRuns([]);
-        setChatHistory([]);
+        resetAllChats();
         setMatchingCompIds(new Set());
         setActiveTeam(null);
         setMyWorkspaceTeams([]);
@@ -166,7 +203,7 @@ export function App() {
         if (switchSeqRef.current !== seq) return;
         setProfile(null);
         setPortfolio([]);
-        setRuns([]);
+        resetAllChats();
         setGlobalError(err instanceof Error ? err.message : 'Không thể chuyển hồ sơ mẫu.');
       } finally {
         if (switchSeqRef.current === seq) {
@@ -484,11 +521,12 @@ export function App() {
   // Poll GET /agent/runs/{id} while running (450ms in mock for smooth live streaming, 1000ms for real API per Section 10)
   useEffect(() => {
     if (!latestRunId || latestRunStatus !== 'running') return;
+    const targetScope = chatScopeRef.current;
     const intervalMs = USE_MOCK ? 450 : 1000;
     const timer = window.setInterval(async () => {
       try {
         const updated = await api.getAgentRun(latestRunId);
-        setRuns((prev) =>
+        setRunsFor(targetScope, (prev) =>
           prev.map((entry) =>
             entry.run.id === latestRunId ? { ...entry, run: updated } : entry
           )
@@ -501,7 +539,7 @@ export function App() {
       }
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [latestRunId, latestRunStatus]);
+  }, [latestRunId, latestRunStatus, setRunsFor]);
 
   const handleUpdateConsent = async (consent: Consent) => {
     setLoading(true);
@@ -569,7 +607,7 @@ export function App() {
       setProfile(null);
       setActiveProfileId(null);
       setPortfolio([]);
-      setRuns([]);
+      resetAllChats();
       setActiveTeam(null);
       setTeamProgressRuns([]);
       setTeamError(null);
@@ -831,7 +869,7 @@ export function App() {
 
   const handleAfterAccountAuth = async () => {
     setActiveProfileId(null);
-    setRuns([]);
+    resetAllChats();
     setAgentError(null);
     setGlobalNotice(null);
     setGlobalError(null);
@@ -854,7 +892,7 @@ export function App() {
     setActiveProfileId(null);
     setActiveTeam(null);
     setQueueState({ status: 'idle' });
-    setRuns([]);
+    resetAllChats();
     setNotifications([]);
     setTeamMatches([]);
     setLiveToast(null);
@@ -927,20 +965,26 @@ export function App() {
   };
 
   const handleSendPrompt = async (message: string, options?: { freshSession?: boolean }) => {
+    const scope = chatScopeRef.current;
+    const scopeRuns = runsByScope[scope];
     agentAbortRef.current?.abort();
     const controller = new AbortController();
     agentAbortRef.current = controller;
-    if (options?.freshSession && runs.length > 0) {
+    if (options?.freshSession && scopeRuns.length > 0) {
       const snapshot: ChatSessionRecord = {
         id: `hist-${Date.now()}`,
-        title: runs[0].prompt,
+        title: scopeRuns[0].prompt,
         createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        runs,
+        runs: scopeRuns,
       };
-      setChatHistory((prev) => [snapshot, ...prev].slice(0, 15));
-      setRuns([]);
+      setHistoryFor(scope, (prev) => [snapshot, ...prev].slice(0, 15));
+      setRunsFor(scope, []);
+      await api.resetAgentChat().catch(() => undefined);
+    } else if (lastBackendScopeRef.current && lastBackendScopeRef.current !== scope) {
+      // Keep LLM context isolated when switching between Home and Projects chats.
       await api.resetAgentChat().catch(() => undefined);
     }
+    lastBackendScopeRef.current = scope;
     setAgentOpen(true);
     setAgentBusy(true);
     setPendingPrompt(message);
@@ -958,13 +1002,13 @@ export function App() {
         },
         controller.signal
       );
-      setRuns((prev) => [...prev, { prompt: message, run }]);
+      setRunsFor(scope, (prev) => [...prev, { prompt: message, run }]);
       if (run.status !== 'running') {
         await refreshWorkspace();
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        setRuns((prev) => [
+        setRunsFor(scope, (prev) => [
           ...prev,
           {
             prompt: message,
@@ -995,6 +1039,7 @@ export function App() {
     skillCode: string,
     answer: AnswerValue
   ) => {
+    const scope = chatScopeRef.current;
     const answerLabels: Record<AnswerValue, string> = {
       done: 'Đã làm thực tế',
       learning: 'Mới học',
@@ -1015,7 +1060,7 @@ export function App() {
         (stepMsg) => setStreamStatusText(stepMsg)
       );
       // Keep the answered question in place (lock its buttons) and append the AI reply BELOW in chronological order.
-      setRuns((prev) => [
+      setRunsFor(scope, (prev) => [
         ...prev.map((entry, idx) =>
           idx === prev.length - 1 && entry.run.id === runId
             ? { ...entry, run: { ...entry.run, status: 'done' as const } }
@@ -1037,6 +1082,7 @@ export function App() {
     decision: ApprovalDecision,
     edited: unknown | null
   ) => {
+    const scope = chatScopeRef.current;
     setAgentBusy(true);
     setStreamStatusText(
       decision === 'approve'
@@ -1051,7 +1097,7 @@ export function App() {
     setAgentError(null);
     try {
       const updated = await api.decideApproval(approvalId, { decision, edited });
-      setRuns((prev) =>
+      setRunsFor(scope, (prev) =>
         prev.map((entry) =>
           entry.run.id === updated.id ? { ...entry, run: updated } : entry
         )
@@ -1433,20 +1479,22 @@ export function App() {
           streamDraftText={streamDraftText}
           chatHistory={chatHistory}
           onSelectHistory={(session) => {
-            if (runs.length > 0 && !chatHistory.some((h) => h.runs === runs)) {
+            const scope = chatScopeRef.current;
+            const currentRuns = runsByScope[scope];
+            if (currentRuns.length > 0 && !historyByScope[scope].some((h) => h.runs === currentRuns)) {
               const snapshot: ChatSessionRecord = {
                 id: `hist-${Date.now()}`,
-                title: runs[0].prompt,
+                title: currentRuns[0].prompt,
                 createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-                runs,
+                runs: currentRuns,
               };
-              setChatHistory((prev) => [snapshot, ...prev.filter((h) => h.id !== session.id)].slice(0, 15));
+              setHistoryFor(scope, (prev) => [snapshot, ...prev.filter((h) => h.id !== session.id)].slice(0, 15));
             }
-            setRuns(session.runs);
+            setRunsFor(scope, session.runs);
             setAgentError(null);
           }}
           onDeleteHistory={(sessionId) => {
-            setChatHistory((prev) => prev.filter((h) => h.id !== sessionId));
+            setHistoryFor(chatScopeRef.current, (prev) => prev.filter((h) => h.id !== sessionId));
           }}
           onNavigateEvidence={(tab, sectionId) => {
             setAgentOpen(false);
@@ -1467,17 +1515,20 @@ export function App() {
             }, 120);
           }}
           onResetChat={() => {
-            if (runs.length > 0) {
+            const scope = chatScopeRef.current;
+            const currentRuns = runsByScope[scope];
+            if (currentRuns.length > 0) {
               const snapshot: ChatSessionRecord = {
                 id: `hist-${Date.now()}`,
-                title: runs[0].prompt,
+                title: currentRuns[0].prompt,
                 createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-                runs,
+                runs: currentRuns,
               };
-              setChatHistory((prev) => [snapshot, ...prev].slice(0, 15));
+              setHistoryFor(scope, (prev) => [snapshot, ...prev].slice(0, 15));
             }
-            setRuns([]);
+            setRunsFor(scope, []);
             setAgentError(null);
+            lastBackendScopeRef.current = null;
             void api.resetAgentChat().catch(() => undefined);
           }}
         />
