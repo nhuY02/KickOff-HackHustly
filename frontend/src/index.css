@@ -64,6 +64,7 @@
 
   /* ===== BÓNG NHẸ (chỉ dùng cho lớp nổi) ===== */
   --shadow-sm: 0 1px 2px rgba(31, 36, 32, 0.08);
+  --shadow-card-hover: 0 8px 20px rgba(31, 36, 32, 0.08);
   --shadow-lg: 0 12px 32px rgba(31, 36, 32, 0.16);
 
   /* ===== CHUYỂN ĐỘNG (STAGGERED REVEAL & INTERACTION HIGHLIGHT) ===== */
@@ -72,6 +73,7 @@
   --motion-highlight-dur: 420ms;
   --motion-ease:          cubic-bezier(0.22, 1, 0.36, 1);
   --motion-offset-y:      8px;
+  --motion-lift-y:        -3px;
   --motion-stagger:       55ms;
   /* Thứ tự ưu tiên khi vào trang (tổng phần nhìn thấy <= ~600ms) */
   --reveal-delay-1: 0ms;    /* 1. Khối Hustly AI Agent */
@@ -409,6 +411,27 @@ a:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-6);
+}
+
+/* Hiệu ứng nổi nhẹ khi rê chuột vào card */
+:is(.card, .card-hero, .comp-card, .card-elevated, .profile-sidebar) {
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease),
+    box-shadow var(--motion-duration-fast) var(--motion-ease),
+    border-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.card, .card-hero, .comp-card, .card-elevated, .profile-sidebar):is(.reveal-done, :not(.reveal-in)):hover {
+    transform: translateY(var(--motion-lift-y));
+    box-shadow: var(--shadow-card-hover);
+    position: relative;
+    z-index: 1;
+  }
+
+  :is(.card, .comp-card, .card-elevated, .profile-sidebar):is(.reveal-done, :not(.reveal-in)):hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .sidebar-group {
@@ -1556,7 +1579,9 @@ dialog.app-dialog::backdrop {
   .reveal.reveal-pending,
   .reveal.reveal-in,
   .reveal.reveal-done,
-  .is-interacting {
+  .is-interacting,
+  :is(.card, .card-hero, .comp-card, .card-elevated, .profile-sidebar),
+  :is(.card, .card-hero, .comp-card, .card-elevated, .profile-sidebar):hover {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;
