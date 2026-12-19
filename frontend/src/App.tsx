@@ -1546,7 +1546,7 @@ export function App() {
             zIndex: 60,
             width: 'min(370px, calc(100vw - 1.5rem))',
             background: 'var(--surface-overlay)',
-            border: '1.5px solid rgba(52, 211, 153, 0.55)',
+            border: '1.5px solid var(--success-border)',
             borderRadius: '14px',
             padding: '0.9rem 1rem',
             boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
@@ -1782,7 +1782,7 @@ export function App() {
                       padding: '0.75rem 0.85rem',
                       borderRadius: '10px',
                       background: 'var(--bg-canvas)',
-                      border: '1px solid rgba(52, 211, 153, 0.4)',
+                      border: '1px solid var(--success-border)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.35rem',
@@ -1835,7 +1835,7 @@ export function App() {
                   background: 'var(--bg-canvas)',
                   border: `1px solid ${
                     queueState.status === 'matched_pending'
-                      ? 'rgba(251, 191, 36, 0.55)'
+                      ? 'var(--warning-border)'
                       : 'var(--accent-border)'
                   }`,
                   display: 'flex',
@@ -1900,7 +1900,7 @@ export function App() {
                         padding: '0.75rem 0.85rem',
                         borderRadius: '10px',
                         background: 'var(--bg-canvas)',
-                        border: `1px solid ${n.read ? 'var(--border-light)' : 'rgba(52, 211, 153, 0.45)'}`,
+                        border: `1px solid ${n.read ? 'var(--border)' : 'var(--success-border)'}`,
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '0.35rem',

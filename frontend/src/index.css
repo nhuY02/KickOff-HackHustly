@@ -1,41 +1,43 @@
 /* Bộ design token duy nhất (ui-ux skill + UI_REFINE.md).
-   Phong cách: Dark Warm Editorial — nền tối ấm, một màu nhấn amber duy nhất,
+   Phong cách: Light Warm Cream + Deep Forest Green — sáng thoáng, 1 accent duy nhất (#2F6B4F),
    không gradient, không glow, tối đa 1 lớp container, thanh cuộn tự ẩn 4px. */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* ===== BỀ MẶT & VIỀN ===== */
-  --bg:             #141413;
-  --surface:        #1c1b19;
-  --surface-raised: #242320;
-  --surface-overlay:#282723;
-  --border:         rgba(236, 233, 226, 0.10);
-  --border-strong:  rgba(236, 233, 226, 0.18);
+  /* ===== BẢNG MÀU BẮT BUỘC (từ UI_REFINE.md) ===== */
+  --bg:             #F7F5EF;  /* kem nhạt, nền trang */
+  --surface:        #FFFFFF;  /* khối nổi bật */
+  --surface-muted:  #EFECE4;  /* nền phụ, hover */
+  --surface-raised: var(--surface-muted);
+  --surface-overlay:#FFFFFF;
+  --border:         #DAD5C9;
+  --border-strong:  #C5BFAF;
 
-  /* ===== CHỮ (đạt WCAG AA >= 4.5:1 trên --bg và --surface) ===== */
-  --text:           #ece9e2;
-  --text-muted:     #a9a59b;
+  /* ===== CHỮ (đạt WCAG AA trên --bg và --surface) ===== */
+  --text:           #1F2420;
+  --text-muted:     #5C645D;
 
-  /* ===== MÀU NHẤN DUY NHẤT ===== */
-  --accent:         #d9a441;
-  --accent-hover:   #e5b35a;
-  --accent-text:    #1a1608;
-  --accent-subtle:  rgba(217, 164, 65, 0.12);
-  --accent-border:  rgba(217, 164, 65, 0.36);
+  /* ===== MÀU NHẤN DUY NHẤT: XANH LÁ ĐẬM ===== */
+  --accent:         #2F6B4F;
+  --accent-hover:   #255740;
+  --accent-text:    #FFFFFF;
+  --accent-soft:    #E3EEE8;
+  --accent-subtle:  var(--accent-soft);
+  --accent-border:  rgba(47, 107, 79, 0.35);
 
-  /* ===== TRẠNG THÁI (chỉ dùng cho trạng thái thật) ===== */
-  --success:        #7fb685;
-  --success-subtle: rgba(127, 182, 133, 0.14);
-  --success-border: rgba(127, 182, 133, 0.34);
+  /* ===== TRẠNG THÁI ===== */
+  --success:        #2F6B4F;
+  --success-subtle: #E3EEE8;
+  --success-border: rgba(47, 107, 79, 0.32);
 
-  --warning:        #e5a93b;
-  --warning-subtle: rgba(229, 169, 59, 0.14);
-  --warning-border: rgba(229, 169, 59, 0.36);
+  --warning:        #B26B00;
+  --warning-subtle: #F9F0DE;
+  --warning-border: rgba(178, 107, 0, 0.32);
 
-  --danger:         #e07a68;
-  --danger-subtle:  rgba(224, 122, 104, 0.14);
-  --danger-border:  rgba(224, 122, 104, 0.36);
+  --danger:         #B3402F;
+  --danger-subtle:  #F9EAE7;
+  --danger-border:  rgba(179, 64, 47, 0.32);
 
   /* ===== HÌNH DẠNG & KHOẢNG CÁCH ===== */
   --radius-sm: 6px;
@@ -59,21 +61,21 @@
   --fs-md: 1.0625rem;  /* 17px — tiêu đề section */
   --fs-lg: 1.375rem;   /* 22px — tiêu đề trang / mục chính */
 
-  /* ===== BÓNG (hạn chế tối đa, chỉ dùng cho lớp nổi) ===== */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.48);
+  /* ===== BÓNG NHẸ (chỉ dùng cho lớp nổi) ===== */
+  --shadow-sm: 0 1px 2px rgba(31, 36, 32, 0.08);
+  --shadow-lg: 0 12px 32px rgba(31, 36, 32, 0.16);
 
   /* ===== ALIAS TƯƠNG THÍCH ===== */
   --bg-canvas:            var(--bg);
   --bg-surface:           var(--surface);
-  --bg-elevated:          var(--surface-raised);
-  --bg-subtle:            var(--surface-raised);
+  --bg-elevated:          var(--surface-muted);
+  --bg-subtle:            var(--surface-muted);
   --text-primary:         var(--text);
   --text-secondary:       var(--text-muted);
   --border-light:         var(--border);
   --brand-primary:        var(--accent);
   --brand-primary-hover:  var(--accent-hover);
-  --brand-glow:           var(--accent-subtle);
+  --brand-glow:           var(--accent-soft);
   --status-success-bg:    var(--success-subtle);
   --status-success-text:  var(--success);
   --status-success-border:var(--success-border);
@@ -83,7 +85,7 @@
   --status-danger-bg:     var(--danger-subtle);
   --status-danger-text:   var(--danger);
   --status-danger-border: var(--danger-border);
-  --status-info-bg:       var(--accent-subtle);
+  --status-info-bg:       var(--accent-soft);
   --status-info-text:     var(--accent);
   --status-info-border:   var(--accent-border);
   --foreground:           var(--text);
@@ -517,7 +519,7 @@ a:hover {
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: rgba(224, 122, 104, 0.22);
+  background: rgba(179, 64, 47, 0.16);
 }
 
 .btn-sm {
@@ -650,7 +652,7 @@ a:hover {
   font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
-  color-scheme: dark;
+  color-scheme: light;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -795,7 +797,7 @@ a:hover {
   position: fixed;
   inset: 0;
   z-index: 45;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(31, 36, 32, 0.36);
 }
 
 .agent-drawer {
@@ -1003,7 +1005,7 @@ dialog.app-dialog:modal {
 }
 
 dialog.app-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(31, 36, 32, 0.42);
   overflow: hidden;
   overscroll-behavior: contain;
 }
