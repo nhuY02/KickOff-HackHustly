@@ -395,42 +395,6 @@ export function HustlyHomeView({
             </div>
           </div>
 
-          {/* Contributions verified by team (Section 2 & 7) */}
-          {profile.contributions && profile.contributions.length > 0 ? (
-            <div style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  Đóng góp trong nhóm
-                </span>
-                <span className="badge badge-warn">Nhóm xác nhận</span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                {profile.contributions.map((c) => (
-                  <div
-                    key={c.id}
-                    style={{
-                      padding: '0.55rem 0.7rem',
-                      borderRadius: '8px',
-                      background: 'var(--bg-canvas)',
-                      border: '1px solid var(--border-light)',
-                      fontSize: '0.78rem',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-                      <strong>{c.contest_title}</strong>
-                      <span className="mono" style={{ fontWeight: 800, color: c.score !== null ? '#34d399' : '#fbbf24' }}>
-                        {c.score !== null ? `${c.score}/100` : 'Chưa đủ dữ liệu'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                      Cơ sở: {c.tasks_done}/{c.tasks_total} việc · {c.contests_count ?? 1} cuộc thi (bằng chứng bổ sung)
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           {/* CV Upload / Link */}
           <div style={{ marginTop: '0.95rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.45rem' }}>
