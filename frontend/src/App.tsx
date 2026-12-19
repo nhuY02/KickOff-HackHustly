@@ -892,10 +892,21 @@ export function App() {
     agentAbortRef.current = null;
   };
 
-  const handleSendPrompt = async (message: string) => {
+  const handleSendPrompt = async (message: string, options?: { freshSession?: boolean }) => {
     agentAbortRef.current?.abort();
     const controller = new AbortController();
     agentAbortRef.current = controller;
+    if (options?.freshSession && runs.length > 0) {
+      const snapshot: ChatSessionRecord = {
+        id: `hist-${Date.now()}`,
+        title: runs[0].prompt,
+        createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        runs,
+      };
+      setChatHistory((prev) => [snapshot, ...prev].slice(0, 15));
+      setRuns([]);
+      await api.resetAgentChat().catch(() => undefined);
+    }
     setAgentOpen(true);
     setAgentBusy(true);
     setPendingPrompt(message);
@@ -1297,7 +1308,7 @@ export function App() {
               <ProjectsView
                 profile={profile}
                 portfolio={portfolio}
-                onAskAgent={(prompt) => void handleSendPrompt(prompt)}
+                onAskAgent={(prompt) => void handleSendPrompt(prompt, { freshSession: true })}
               />
             ) : null}
 
