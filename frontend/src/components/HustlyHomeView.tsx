@@ -834,7 +834,7 @@ export function HustlyHomeView({
                 và <strong>luôn dừng xin bạn xác nhận</strong> trước khi cập nhật hồ sơ hay lưu vào Portfolio.
               </p>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
               <button
                 type="button"
                 className="btn btn-primary"
