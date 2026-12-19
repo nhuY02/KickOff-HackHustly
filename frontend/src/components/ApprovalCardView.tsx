@@ -243,6 +243,8 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
     await onDecide(card.approval_id, 'approve', editedNote.trim() ? { note: editedNote.trim() } : null);
   };
 
+  const canEdit = card.tool !== 'report_task_done';
+
   const expiresFormatted = (() => {
     const d = new Date(card.expires_at);
     return Number.isNaN(d.getTime()) ? card.expires_at : d.toLocaleTimeString('vi-VN');
@@ -294,7 +296,7 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
       </div>
 
       {/* Friendly Non-Tech Inline Editor */}
-      {isEditing ? (
+      {canEdit && isEditing ? (
         <div
           style={{
             padding: '0.8rem',
@@ -542,21 +544,28 @@ export function ApprovalCardView({ card, disabled, memberNames, onDecide }: Appr
         >
           <X size={14} /> Từ chối
         </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={disabled}
-          onClick={() => setIsEditing((prev) => !prev)}
-        >
-          <Edit3 size={14} /> {isEditing ? 'Đóng sửa' : 'Chỉnh sửa'}
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={disabled}
+            onClick={() => setIsEditing((prev) => !prev)}
+          >
+            <Edit3 size={14} /> {isEditing ? 'Đóng sửa' : 'Chỉnh sửa'}
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn btn-success btn-sm"
           disabled={disabled}
           onClick={() => void handleApprove()}
         >
-          <Check size={14} /> {isEditing ? 'Lưu bản đã sửa' : 'Đồng ý & Lưu'}
+          <Check size={14} />{' '}
+          {!canEdit
+            ? 'Đồng ý & Xác nhận'
+            : isEditing
+            ? 'Lưu bản đã sửa'
+            : 'Đồng ý & Lưu'}
         </button>
       </div>
     </div>
