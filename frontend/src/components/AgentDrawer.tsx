@@ -26,6 +26,7 @@ import type {
   Confidence,
   RecommendationCard,
   Run,
+  TeamQueueState,
 } from '../types';
 import { ApprovalCardView } from './ApprovalCardView';
 import { ModalDialog } from './ModalDialog';
@@ -50,6 +51,9 @@ interface AgentDrawerProps {
   ) => Promise<void>;
   onRecordBehavior: (competitionId: string, type: BehaviorType) => Promise<void>;
   onRequestTeamMatch: (competitionId: string) => Promise<void>;
+  onCancelTeamMatch?: () => Promise<void>;
+  onOpenTeammate?: (competitionId?: string) => void;
+  queueState?: TeamQueueState;
   matchingCompIds: Set<string>;
   joinedCompIds: Set<string>;
   pendingPrompt?: string | null;
@@ -474,6 +478,9 @@ function RecommendationCardView({
   onOpenBreakdown,
   onRecordBehavior,
   onRequestTeamMatch,
+  onCancelTeamMatch,
+  onOpenTeammate,
+  matchQueueStatus,
   onSaveCompetition,
   onNavigateEvidence,
 }: {
@@ -485,6 +492,9 @@ function RecommendationCardView({
   onOpenBreakdown: (card: RecommendationCard) => void;
   onRecordBehavior: (competitionId: string, type: BehaviorType) => Promise<void>;
   onRequestTeamMatch: (competitionId: string) => Promise<void>;
+  onCancelTeamMatch?: () => Promise<void>;
+  onOpenTeammate?: (competitionId?: string) => void;
+  matchQueueStatus?: 'idle' | 'searching' | 'matched_pending' | 'confirmed';
   onSaveCompetition?: (competitionTitle: string) => Promise<void>;
   onNavigateEvidence?: (tab: 'home' | 'projects' | 'activities', sectionId: string) => void;
 }) {
@@ -709,42 +719,72 @@ function RecommendationCardView({
 
       {/* Join & Team Matching + Save Reminder CTAs */}
       {card.eligible ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-          {isJoined ? (
-            <div
-              className="badge badge-success"
-              style={{ flex: '1 1 180px', justifyContent: 'center', padding: '0.45rem 0.75rem', borderRadius: '8px' }}
-            >
-              ✓ Đã tham gia đội (xem tại Your Activities)
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+            {isJoined ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-success"
+                style={{ flex: '1 1 180px' }}
+                onClick={() => onOpenTeammate?.(card.competition_id)}
+              >
+                <Users size={13} /> Đã vào nhóm · Mở phòng chat
+              </button>
+            ) : matchQueueStatus === 'matched_pending' ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-success"
+                style={{ flex: '1 1 180px' }}
+                onClick={() => onOpenTeammate?.(card.competition_id)}
+              >
+                <Users size={13} /> Đã tìm thấy đồng đội · Xác nhận ngay
+              </button>
+            ) : isMatching ? (
+              <div style={{ flex: '1 1 200px', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ flex: '1 1 135px' }}
+                  onClick={() => onOpenTeammate?.(card.competition_id)}
+                  title="Xem trạng thái hàng chờ ghép nhóm tại tab Teammate"
+                >
+                  <Loader2 size={13} className="spin" /> Đang tìm · Mở Teammate
+                </button>
+                {onCancelTeamMatch ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => void onCancelTeamMatch()}
+                  >
+                    Hủy
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                style={{ flex: '1 1 170px' }}
+                onClick={() => void onRequestTeamMatch(card.competition_id)}
+              >
+                <Users size={13} /> Tham gia &amp; Tìm đội
+              </button>
+            )}
+            {onSaveCompetition ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ flex: '0 1 auto' }}
+                onClick={() => void onSaveCompetition(title)}
+              >
+                <Bookmark size={13} /> Lưu &amp; Nhắc hạn
+              </button>
+            ) : null}
+          </div>
+          {isMatching && !isJoined && matchQueueStatus !== 'matched_pending' ? (
+            <div style={{ fontSize: '0.72rem', color: '#a5b4fc', lineHeight: 1.4 }}>
+              Đang chờ người dùng khác cùng chọn cuộc thi này để ghép cặp 2 chiều. Mở tab <strong>Teammate</strong> để theo dõi trực tiếp hoặc tự lập nhóm mời bạn.
             </div>
-          ) : (
-            <button
-              type="button"
-              className={`btn btn-sm ${isMatching ? '' : 'btn-primary'}`}
-              style={{ flex: '1 1 170px' }}
-              disabled={isMatching}
-              onClick={() => void onRequestTeamMatch(card.competition_id)}
-            >
-              {isMatching ? (
-                <>
-                  <Loader2 size={13} className="spin" /> Đang tìm đồng đội...
-                </>
-              ) : (
-                <>
-                  <Users size={13} /> Tham gia &amp; Tìm đội
-                </>
-              )}
-            </button>
-          )}
-          {onSaveCompetition ? (
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ flex: '0 1 auto' }}
-              onClick={() => void onSaveCompetition(title)}
-            >
-              <Bookmark size={13} /> Lưu &amp; Nhắc hạn
-            </button>
           ) : null}
         </div>
       ) : null}
@@ -808,6 +848,9 @@ export function AgentDrawer({
   onDecideApproval,
   onRecordBehavior,
   onRequestTeamMatch,
+  onCancelTeamMatch,
+  onOpenTeammate,
+  queueState,
   matchingCompIds,
   joinedCompIds,
   pendingPrompt,
@@ -1135,6 +1178,11 @@ export function AgentDrawer({
                       await onRecordBehavior(compId, type);
                     }}
                     onRequestTeamMatch={onRequestTeamMatch}
+                    onCancelTeamMatch={onCancelTeamMatch}
+                    onOpenTeammate={onOpenTeammate}
+                    matchQueueStatus={
+                      queueState?.contest_id === card.competition_id ? queueState.status : 'idle'
+                    }
                     onSaveCompetition={(compTitle) =>
                       onSendPrompt(`Lưu cuộc thi ${compTitle} và đặt nhắc hạn nộp`)
                     }

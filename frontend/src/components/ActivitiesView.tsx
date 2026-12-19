@@ -1,21 +1,35 @@
-import { Bookmark, Calendar, LogOut, RefreshCw, Trophy, Users } from 'lucide-react';
-import type { Profile, TeamMatch } from '../types';
+import { Bookmark, Calendar, LogOut, MessageSquare, RefreshCw, Trophy, Users } from 'lucide-react';
+import type { Profile, Team, TeamMatch } from '../types';
 import { SourceBadge } from './SourceBadge';
 
 interface ActivitiesViewProps {
   profile: Profile;
   joinedTeams: TeamMatch[];
+  realTeams?: Team[];
+  onOpenRealTeam?: (team: Team) => void;
+  onLeaveRealTeam?: (teamId: string) => Promise<void>;
   onLeaveTeam: (matchId: string) => Promise<void>;
   onLeaveAndRematch: (matchId: string, competitionId: string) => Promise<void>;
 }
 
+const TEAM_STATUS_VI: Record<Team['status'], string> = {
+  forming: 'Đang ghép nhóm',
+  working: 'Đang thực hiện',
+  submitted: 'Đã nộp bài',
+  finalized: 'Đã chốt đóng góp',
+};
+
 export function ActivitiesView({
   profile,
   joinedTeams,
+  realTeams = [],
+  onOpenRealTeam,
+  onLeaveRealTeam,
   onLeaveTeam,
   onLeaveAndRematch,
 }: ActivitiesViewProps) {
   const saved = profile.saved_competitions ?? [];
+  const totalTeams = realTeams.length + joinedTeams.length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -32,18 +46,75 @@ export function ActivitiesView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Users size={18} color="#818cf8" />
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-              Đội thi của bạn ({joinedTeams.length})
+              Đội thi của bạn ({totalTeams})
             </h2>
           </div>
           <span className="badge badge-neutral">1 đội / cuộc thi · Được tham gia nhiều cuộc thi</span>
         </div>
 
-        {joinedTeams.length === 0 ? (
+        {totalTeams === 0 ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            Bạn chưa tham gia đội thi nào. Khi trợ lý AI gợi ý cuộc thi, bấm <strong>Tham gia &amp; Tìm đội ghép cùng</strong> để nhận gợi ý đội phù hợp.
+            Bạn chưa tham gia đội thi nào. Khi trợ lý AI gợi ý cuộc thi, bấm <strong>Tham gia &amp; Tìm đội</strong> hoặc mở tab <strong>Teammate</strong> để ghép nhóm thật.
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            {realTeams.map((team) => (
+              <article key={team.id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>{team.name}</h3>
+                      <span className="badge badge-success">{TEAM_STATUS_VI[team.status]}</span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                      Cuộc thi: {team.contest_title} · {team.members.length} thành viên
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    {onOpenRealTeam ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => onOpenRealTeam(team)}
+                      >
+                        <MessageSquare size={13} /> Vào phòng nhóm
+                      </button>
+                    ) : null}
+                    {onLeaveRealTeam ? (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => void onLeaveRealTeam(team.id)}
+                      >
+                        <LogOut size={13} /> Rời nhóm
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="grid-2">
+                  {team.members.map((m) => (
+                    <div
+                      key={m.user_id}
+                      style={{
+                        padding: '0.55rem 0.7rem',
+                        borderRadius: '8px',
+                        background: 'var(--bg-canvas)',
+                        border: '1px solid var(--border-light)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      <strong style={{ fontSize: '0.84rem' }}>{m.name ?? m.user_id}</strong>
+                      <span className="badge badge-info">
+                        {m.role === 'leader' ? 'Lead' : 'Thành viên'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
             {joinedTeams.map((team) => (
               <article key={team.id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem' }}>

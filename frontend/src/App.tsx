@@ -349,8 +349,10 @@ export function App() {
         const res = await api.joinTeamQueue(competitionId);
         setQueueState(res);
         if (res.status === 'matched_pending') {
+          setAgentOpen(false);
+          setActiveTab('template');
           setGlobalNotice(
-            `Đã tìm thấy đồng đội cho ${res.contest_title ?? 'cuộc thi'}! Mở tab Teammate để xác nhận ghép nhóm ngay.`
+            `Đã tìm thấy đồng đội cho ${res.contest_title ?? 'cuộc thi'}! Hãy xác nhận ghép nhóm bên dưới.`
           );
         } else {
           setGlobalNotice(
@@ -444,8 +446,40 @@ export function App() {
     await handleRequestTeamMatch(competitionId);
   };
 
-  const joinedTeams = teamMatches.filter((m) => m.joined);
-  const joinedCompIds = new Set(joinedTeams.map((m) => m.competition_id));
+  const joinedTeams = !USE_MOCK && TEAM_FEATURE_ENABLED ? [] : teamMatches.filter((m) => m.joined);
+  const joinedCompIds = new Set([
+    ...joinedTeams.map((m) => m.competition_id),
+    ...myWorkspaceTeams.map((t) => t.contest_id),
+  ]);
+
+  const handleOpenTeammate = (competitionId?: string) => {
+    setAgentOpen(false);
+    if (competitionId) {
+      const matchTeam = myWorkspaceTeams.find((t) => t.contest_id === competitionId);
+      if (matchTeam) {
+        setActiveTeam(matchTeam);
+      }
+    }
+    setActiveTab('template');
+  };
+
+  const handleHomeTeamButton = async (competitionId: string) => {
+    if (!TEAM_FEATURE_ENABLED) return;
+    if (USE_MOCK) {
+      await handleCreateTeam(competitionId);
+      return;
+    }
+    const existing = myWorkspaceTeams.find((t) => t.contest_id === competitionId);
+    if (existing) {
+      setActiveTeam(existing);
+      setActiveTab('template');
+      setAgentOpen(false);
+      return;
+    }
+    await handleRequestTeamMatch(competitionId);
+    setAgentOpen(false);
+    setActiveTab('template');
+  };
 
   // Poll GET /agent/runs/{id} while running (450ms in mock for smooth live streaming, 1000ms for real API per Section 10)
   useEffect(() => {
@@ -1300,7 +1334,7 @@ export function App() {
                 onDisconnectGithub={handleDisconnectGithub}
                 onDeleteAllData={handleDeleteAllData}
                 onAskAgent={(prompt) => void handleSendPrompt(prompt)}
-                onCreateTeam={TEAM_FEATURE_ENABLED ? handleCreateTeam : undefined}
+                onCreateTeam={TEAM_FEATURE_ENABLED ? handleHomeTeamButton : undefined}
               />
             ) : null}
 
@@ -1316,6 +1350,12 @@ export function App() {
               <ActivitiesView
                 profile={profile}
                 joinedTeams={joinedTeams}
+                realTeams={myWorkspaceTeams}
+                onOpenRealTeam={(t) => {
+                  setActiveTeam(t);
+                  setActiveTab('template');
+                }}
+                onLeaveRealTeam={handleLeaveWorkspaceTeam}
                 onLeaveTeam={handleLeaveTeam}
                 onLeaveAndRematch={handleLeaveAndRematch}
               />
@@ -1383,6 +1423,9 @@ export function App() {
           onDecideApproval={handleDecideApproval}
           onRecordBehavior={handleRecordBehavior}
           onRequestTeamMatch={handleRequestTeamMatch}
+          onCancelTeamMatch={TEAM_FEATURE_ENABLED && !USE_MOCK ? handleCancelTeamQueue : undefined}
+          onOpenTeammate={TEAM_FEATURE_ENABLED ? handleOpenTeammate : undefined}
+          queueState={queueState}
           matchingCompIds={matchingCompIds}
           joinedCompIds={joinedCompIds}
           pendingPrompt={pendingPrompt}
@@ -1725,6 +1768,67 @@ export function App() {
                     ) : null}
                   </div>
                 ))}
+            </div>
+          ) : null}
+
+          {/* Live Realtime Matchmaking Queue Status (Always visible in Bell even across tabs/refresh) */}
+          {!USE_MOCK && queueState.status !== 'idle' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                Trạng thái tìm đồng đội
+              </div>
+              <div
+                style={{
+                  padding: '0.75rem 0.85rem',
+                  borderRadius: '10px',
+                  background: 'var(--bg-canvas)',
+                  border: `1px solid ${
+                    queueState.status === 'matched_pending'
+                      ? 'rgba(251, 191, 36, 0.55)'
+                      : 'rgba(129, 140, 248, 0.45)'
+                  }`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.4rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                  <strong style={{ fontSize: '0.85rem', color: queueState.status === 'matched_pending' ? '#fcd34d' : '#a5b4fc' }}>
+                    {queueState.status === 'matched_pending'
+                      ? `Đã tìm thấy đồng đội: ${queueState.contest_title ?? ''}`
+                      : `Đang tìm đồng đội: ${queueState.contest_title ?? ''}`}
+                  </strong>
+                  <span className={`badge ${queueState.status === 'matched_pending' ? 'badge-warn' : 'badge-info'}`}>
+                    {queueState.status === 'matched_pending' ? 'Chờ xác nhận' : 'Đang tìm'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  {queueState.status === 'matched_pending'
+                    ? 'Cả 2 bên cần xác nhận ghép nhóm trước khi vào phòng làm việc chung.'
+                    : 'Đang chờ người dùng khác cùng chọn cuộc thi này để ghép cặp 2 chiều.'}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
+                  {queueState.status === 'searching' ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => void handleCancelTeamQueue()}
+                    >
+                      Hủy tìm
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      handleOpenTeammate(queueState.contest_id);
+                    }}
+                  >
+                    {queueState.status === 'matched_pending' ? 'Mở Teammate xác nhận' : 'Xem ở Teammate'}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : null}
 
