@@ -614,35 +614,29 @@ export function HustlyHomeView({
             {
               key: 'profile',
               done: hasProfileBasics,
-              title: 'Hoàn thiện kỹ năng & lĩnh vực',
-              desc: 'Giúp trợ lý chấm độ phù hợp sát hơn với thế mạnh thật của bạn.',
+              title: 'Kỹ năng & lĩnh vực',
               cta: 'Cập nhật hồ sơ',
               action: () => setEditProfileOpen(true),
             },
             {
               key: 'evidence',
               done: hasEvidence,
-              title: 'Tải CV hoặc kết nối GitHub',
-              desc: 'Bổ sung bằng chứng dự án để tăng độ tin cậy khi đối chiếu.',
-              cta: 'Thêm CV / GitHub',
+              title: 'CV hoặc GitHub',
+              cta: 'Thêm ngay',
               action: () => focusSection('section-cv-upload'),
             },
             {
               key: 'discover',
               done: hasSavedOrAsked,
-              title: 'Hỏi AI cuộc thi phù hợp',
-              desc: 'AI đọc hồ sơ có sẵn và gợi ý cuộc thi kèm phần bạn còn thiếu.',
+              title: 'Hỏi AI cuộc thi',
               cta: 'Hỏi AI ngay',
               action: () => onAskAgent('Cuộc thi nào hợp với mình?'),
             },
             {
               key: 'action',
               done: hasTeamOrPortfolio,
-              title: hasHistory ? 'Biến trải nghiệm thi thành Case Study' : 'Ghép nhóm thi đấu',
-              desc: hasHistory
-                ? 'AI tổng hợp việc đã làm từ nhóm để đưa vào Portfolio.'
-                : 'Tìm đồng đội bù kỹ năng hoặc tạo nhóm để cùng chia việc.',
-              cta: hasHistory ? 'Viết Case Study' : onOpenTeammate ? 'Mở Teammate' : 'Xem cuộc thi',
+              title: hasHistory ? 'Viết Case Study' : 'Ghép nhóm thi đấu',
+              cta: hasHistory ? 'Viết ngay' : onOpenTeammate ? 'Mở Teammate' : 'Xem cuộc thi',
               action: () => {
                 if (hasHistory) {
                   onAskAgent('Viết case study cho cuộc mình vừa thi');
@@ -658,13 +652,15 @@ export function HustlyHomeView({
           const doneCount = steps.filter((s) => s.done).length;
           if (doneCount === steps.length) return null;
           const percent = Math.round((doneCount / steps.length) * 100);
+          const nextStepKey = steps.find((s) => !s.done)?.key;
 
           return (
             <section
               className="card"
               style={{
-                borderColor: 'rgba(99, 102, 241, 0.35)',
-                background: 'rgba(17, 21, 32, 0.92)',
+                padding: '0.85rem 1.05rem',
+                borderColor: 'rgba(99, 102, 241, 0.3)',
+                background: 'linear-gradient(180deg, rgba(23, 29, 44, 0.92) 0%, rgba(17, 21, 32, 0.96) 100%)',
               }}
             >
               <div
@@ -676,20 +672,13 @@ export function HustlyHomeView({
                   flexWrap: 'wrap',
                 }}
               >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <h2 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800 }}>
-                      Bắt đầu nhanh
-                    </h2>
-                    <span className="badge badge-info">
-                      {doneCount}/{steps.length} bước
-                    </span>
-                  </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap', minWidth: 0 }}>
+                  <h2 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>
+                    Bắt đầu nhanh
+                  </h2>
                   <div
                     style={{
-                      marginTop: '0.4rem',
-                      width: '180px',
-                      maxWidth: '100%',
+                      width: '110px',
                       height: '5px',
                       borderRadius: '999px',
                       background: 'rgba(255,255,255,0.08)',
@@ -700,17 +689,32 @@ export function HustlyHomeView({
                       style={{
                         width: `${percent}%`,
                         height: '100%',
+                        borderRadius: '999px',
                         background: 'linear-gradient(90deg, #6366f1, #34d399)',
                         transition: 'width 0.25s ease',
                       }}
                     />
                   </div>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#a5b4fc' }}>
+                    {doneCount}/{steps.length}
+                  </span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn-sm"
                   onClick={toggleChecklist}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    padding: '0.25rem 0.5rem',
+                    borderRadius: '7px',
+                    border: '1px solid transparent',
+                    background: 'transparent',
+                    color: 'var(--text-muted)',
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
                 >
                   {checklistCollapsed ? (
                     <>
@@ -725,66 +729,82 @@ export function HustlyHomeView({
               </div>
 
               {!checklistCollapsed ? (
-                <div
-                  style={{
-                    marginTop: '0.8rem',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                    gap: '0.55rem',
-                  }}
-                >
-                  {steps.map((step) => (
-                    <div
-                      key={step.key}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        gap: '0.6rem',
-                        padding: '0.65rem 0.75rem',
-                        borderRadius: '10px',
-                        background: step.done ? 'rgba(52, 211, 153, 0.06)' : 'var(--bg-canvas)',
-                        border: step.done
-                          ? '1px solid rgba(52, 211, 153, 0.28)'
-                          : '1px solid var(--border-light)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', gap: '0.5rem', minWidth: 0, flex: 1 }}>
-                        <span style={{ flexShrink: 0, marginTop: '0.1rem' }}>
-                          {step.done ? (
-                            <CheckCircle2 size={16} color="#34d399" />
-                          ) : (
-                            <Circle size={16} color="var(--text-muted)" />
-                          )}
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <div
+                <div className="onboarding-steps-grid" style={{ marginTop: '0.7rem' }}>
+                  {steps.map((step, idx) => {
+                    const isNext = step.key === nextStepKey;
+                    return (
+                      <div
+                        key={step.key}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: '0.5rem',
+                          padding: '0.6rem 0.72rem',
+                          borderRadius: '10px',
+                          minWidth: 0,
+                          background: step.done
+                            ? 'rgba(16, 185, 129, 0.08)'
+                            : isNext
+                              ? 'rgba(99, 102, 241, 0.14)'
+                              : 'rgba(9, 11, 16, 0.6)',
+                          border: step.done
+                            ? '1px solid rgba(52, 211, 153, 0.25)'
+                            : isNext
+                              ? '1px solid rgba(129, 140, 248, 0.55)'
+                              : '1px solid var(--border-light)',
+                          transition: 'border-color 0.2s ease, background 0.2s ease',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                          <span style={{ flexShrink: 0, display: 'inline-flex' }}>
+                            {step.done ? (
+                              <CheckCircle2 size={15} color="#34d399" />
+                            ) : (
+                              <Circle size={15} color={isNext ? '#a5b4fc' : 'var(--text-muted)'} />
+                            )}
+                          </span>
+                          <span
                             style={{
-                              fontSize: '0.82rem',
+                              fontSize: '0.8rem',
                               fontWeight: 700,
-                              color: step.done ? 'var(--text-secondary)' : 'var(--text-primary)',
-                              textDecoration: step.done ? 'line-through' : 'none',
+                              color: step.done
+                                ? '#cbd5e1'
+                                : isNext
+                                  ? '#ffffff'
+                                  : 'var(--text-secondary)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                            title={step.title}
+                          >
+                            {idx + 1}. {step.title}
+                          </span>
+                        </div>
+
+                        {step.done ? (
+                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#34d399', paddingLeft: '1.3rem' }}>
+                            Đã xong
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${isNext ? 'btn-primary' : ''}`}
+                            onClick={step.action}
+                            style={{
+                              width: '100%',
+                              justifyContent: 'center',
+                              fontSize: '0.73rem',
+                              padding: '0.28rem 0.55rem',
                             }}
                           >
-                            {step.title}
-                          </div>
-                          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.15rem', lineHeight: 1.35 }}>
-                            {step.desc}
-                          </div>
-                          {!step.done ? (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-primary"
-                              onClick={step.action}
-                              style={{ marginTop: '0.45rem', fontSize: '0.74rem', padding: '0.28rem 0.65rem' }}
-                            >
-                              {step.cta}
-                            </button>
-                          ) : null}
-                        </div>
+                            {step.cta}
+                          </button>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : null}
             </section>
