@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Bell, CheckCircle2, FolderKanban, Home, LayoutTemplate, LogIn, LogOut, Users, X } from 'lucide-react';
+import { Bell, CheckCircle2, LayoutTemplate, LogIn, LogOut, Users, X } from 'lucide-react';
 import { TEAM_FEATURE_ENABLED, TEAM_TAB_LABEL, USE_MOCK, api, mockAgentApi } from './api';
 import { SKILL_LABELS } from './api/mockAgentData';
 import { HustlyHomeView } from './components/HustlyHomeView';
@@ -1151,7 +1151,6 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('home')}
             >
-              <Home size={15} />
               Home
             </button>
             <button
@@ -1161,7 +1160,6 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('projects')}
             >
-              <FolderKanban size={15} />
               Projects
             </button>
             <button
@@ -1171,7 +1169,6 @@ export function App() {
               title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
               onClick={() => setActiveTab('activities')}
             >
-              <Activity size={15} />
               Your Activities
             </button>
             {TEAM_FEATURE_ENABLED ? (
@@ -1182,7 +1179,6 @@ export function App() {
                 title={agentOpen ? 'Đóng trợ lý AI (×) để chuyển trang' : undefined}
                 onClick={() => setActiveTab('template')}
               >
-                <LayoutTemplate size={15} />
                 {TEAM_TAB_LABEL}
               </button>
             ) : null}

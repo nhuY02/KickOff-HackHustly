@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, FileDown, FolderGit2, PenLine } from 'lucide-react';
+import { ExternalLink, FileDown, PenLine } from 'lucide-react';
 import type { CaseStudy, Profile } from '../types';
 import { exportPortfolioAsPdf } from '../utils/exportPortfolioPdf';
 import { SourceBadge } from './SourceBadge';
@@ -41,14 +41,11 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
       </div>
 
       {/* Approved Portfolio Case Studies (GET /me/portfolio) */}
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <CheckCircle2 size={18} color="var(--success)" />
-            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-              Portfolio Case Studies đã duyệt ({portfolio.length})
-            </h2>
-          </div>
+      <section className="card-plain">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
+          <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+            Portfolio Case Studies đã duyệt ({portfolio.length})
+          </h2>
           <span className="badge badge-success">Chỉ hiển thị bản bạn đã xác nhận</span>
         </div>
 
@@ -110,9 +107,9 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
 
       {/* Team-Verified Contributions (if user approved adding to portfolio) */}
       {profile.contributions && profile.contributions.length > 0 ? (
-        <section className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+        <section className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
+            <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
               Điểm đóng góp từ dự án nhóm ({profile.contributions.length})
             </h2>
             <SourceBadge source="team" />
@@ -136,13 +133,10 @@ export function ProjectsView({ profile, portfolio, onAskAgent }: ProjectsViewPro
       ) : null}
 
       {/* Existing Profile Projects */}
-      <section id="section-projects" className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <FolderGit2 size={18} color="var(--accent)" />
-          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-            Dự án cá nhân trên hồ sơ ({profile.projects.length})
-          </h2>
-        </div>
+      <section id="section-projects" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+        <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+          Dự án cá nhân trên hồ sơ ({profile.projects.length})
+        </h2>
 
         {profile.projects.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>

@@ -1,4 +1,4 @@
-import { Bookmark, Calendar, LogOut, MessageSquare, RefreshCw, Trophy, Users } from 'lucide-react';
+import { LogOut, MessageSquare, RefreshCw } from 'lucide-react';
 import type { Profile, Team, TeamMatch } from '../types';
 import { SourceBadge } from './SourceBadge';
 
@@ -61,16 +61,13 @@ export function ActivitiesView({
         </p>
       </div>
 
-      {/* Joined Teams (1 team per competition, can join multiple different competitions) */}
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Users size={18} color="var(--accent)" />
-            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-              Đội thi đang tham gia ({totalActiveTeams})
-            </h2>
-          </div>
-          <span className="badge badge-neutral">1 đội / cuộc thi · Được tham gia nhiều cuộc thi</span>
+      {/* Joined Teams (flat section, hairline dividers) */}
+      <section className="card-plain">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
+          <h2 className="tabular-nums" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+            Đội thi đang tham gia ({totalActiveTeams})
+          </h2>
+          <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>1 đội / cuộc thi · Được tham gia nhiều cuộc thi</span>
         </div>
 
         {totalActiveTeams === 0 ? (
@@ -202,27 +199,24 @@ export function ActivitiesView({
         )}
       </section>
 
-      {/* Saved Competitions (mutated via HITL save_competition) */}
-      <section className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <Bookmark size={18} color="var(--warning)" />
-          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-            Cuộc thi đã lưu &amp; nhắc hạn ({saved.length})
-          </h2>
-        </div>
+      {/* Saved Competitions (flat section, hairline dividers) */}
+      <section className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+        <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+          Cuộc thi đã lưu &amp; nhắc hạn ({saved.length})
+        </h2>
 
         {saved.length === 0 ? (
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+          <p className="prose-limit" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
             Chưa có cuộc thi nào được lưu. Khi bạn nhờ trợ lý AI lưu cuộc thi, hệ thống sẽ hỏi xác nhận trước khi
             thêm vào danh sách này.
           </p>
         ) : (
-          <div className="grid-2">
+          <div className="comp-list">
             {saved.map((item) => (
-              <div key={item.competition_id} className="card-elevated" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{item.title}</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <Calendar size={13} /> Nhắc trước hạn nộp: {item.reminder_at}
+              <div key={item.competition_id} className="comp-row" style={{ gap: 'var(--space-1)' }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--fs-md)' }}>{item.title}</div>
+                <div className="tabular-nums" style={{ fontSize: 'var(--fs-xs)', color: 'var(--warning)' }}>
+                  Nhắc trước hạn nộp: {item.reminder_at}
                 </div>
               </div>
             ))}
@@ -230,14 +224,11 @@ export function ActivitiesView({
         )}
       </section>
 
-      {/* Competitions participated / organized */}
-      <section id="section-history" className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-          <Trophy size={18} color="var(--success)" />
-          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-            Cuộc thi đã tham gia / tổ chức ({mergedHistory.length})
-          </h2>
-        </div>
+      {/* Competitions participated / organized (flat section, hairline dividers) */}
+      <section id="section-history" className="card-plain" style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+        <h2 className="tabular-nums" style={{ margin: '0 0 var(--space-2)', fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+          Cuộc thi đã tham gia / tổ chức ({mergedHistory.length})
+        </h2>
 
         {mergedHistory.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
@@ -262,9 +253,9 @@ export function ActivitiesView({
                       {item.source ? <SourceBadge source={item.source} /> : null}
                     </div>
                     {item.submission_link ? (
-                      <div style={{ fontSize: '0.76rem', color: '#6ee7b7', marginTop: '0.25rem', wordBreak: 'break-all' }}>
+                      <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--success)', marginTop: 'var(--space-1)', wordBreak: 'break-all' }}>
                         Bài nộp:{' '}
-                        <a href={item.submission_link} target="_blank" rel="noreferrer" style={{ color: '#6ee7b7' }}>
+                        <a href={item.submission_link} target="_blank" rel="noreferrer" style={{ color: 'var(--success)' }}>
                           {item.submission_link}
                         </a>
                       </div>

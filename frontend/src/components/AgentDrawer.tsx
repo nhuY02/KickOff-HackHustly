@@ -892,8 +892,8 @@ export function AgentDrawer({
         onClick={() => onOpenChange(true)}
         aria-label="Mở Hustly AI Agent"
       >
-        <Bot size={20} />
-        <span>Hustly AI Agent</span>
+        <MessageSquare size={16} />
+        <span>AI Agent</span>
         {needsAttention ? <span className="agent-pulse-dot" aria-hidden="true" /> : null}
       </button>
     );
