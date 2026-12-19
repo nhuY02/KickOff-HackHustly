@@ -899,8 +899,31 @@ dialog.app-dialog::backdrop {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding-right: 0.1rem;
+  gap: 0.65rem;
+  padding-right: 0.35rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.teammate-sidebar-body::-webkit-scrollbar,
+.teammate-chat-feed::-webkit-scrollbar {
+  width: 6px;
+}
+
+.teammate-sidebar-body::-webkit-scrollbar-track,
+.teammate-chat-feed::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.teammate-sidebar-body::-webkit-scrollbar-thumb,
+.teammate-chat-feed::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+
+.teammate-sidebar-body::-webkit-scrollbar-thumb:hover,
+.teammate-chat-feed::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
 }
 
 .teammate-sidebar-tabs {
@@ -935,14 +958,65 @@ dialog.app-dialog::backdrop {
 }
 
 .task-sheet-row {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  gap: 0.5rem;
-  align-items: start;
-  padding: 0.55rem 0.65rem;
-  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-light);
+  border-left: 3px solid rgba(129, 140, 248, 0.45);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.task-sheet-row:hover {
+  border-color: rgba(129, 140, 248, 0.42);
+}
+
+.task-sheet-row--pending {
+  border-left-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.05);
+}
+
+.task-sheet-row--done {
+  border-left-color: #34d399;
+  background: rgba(52, 211, 153, 0.05);
+}
+
+.task-sheet-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.task-sheet-row-id-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.task-sheet-row-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.task-sheet-row-title--done {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+.task-sheet-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 @media (max-width: 980px) {

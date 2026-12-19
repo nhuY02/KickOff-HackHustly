@@ -1394,63 +1394,72 @@ export function TemplateWorkspaceView({
                   <strong>AI đọc hồ sơ &amp; chia việc</strong> ở khung chat bên trái.
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   {team.tasks.map((task, idx) => {
                     const st = TASK_STATUS_META[task.status];
                     const taskCode = /^T\d+$/i.test(task.id) ? task.id.toUpperCase() : `T${idx + 1}`;
                     const checkGlyph =
                       task.status === 'done' || task.status === 'pending_done' ? '☑' : '☐';
+                    const rowVariant =
+                      task.status === 'done'
+                        ? 'task-sheet-row--done'
+                        : task.status === 'pending_done'
+                        ? 'task-sheet-row--pending'
+                        : '';
                     return (
-                      <div key={task.id} className="task-sheet-row">
-                        <span
-                          aria-label={st.label}
-                          title={st.label}
-                          style={{
-                            fontSize: '0.98rem',
-                            lineHeight: 1.2,
-                            color:
-                              task.status === 'done'
-                                ? '#34d399'
-                                : task.status === 'pending_done'
-                                ? '#fbbf24'
-                                : 'var(--text-muted)',
-                          }}
-                        >
-                          {checkGlyph}
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <div
-                            style={{
-                              fontSize: '0.8rem',
-                              fontWeight: 700,
-                              textDecoration: task.status === 'done' ? 'line-through' : 'none',
-                              color: task.status === 'done' ? 'var(--text-secondary)' : 'var(--text-primary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              flexWrap: 'wrap',
-                              gap: '0.32rem',
-                            }}
-                          >
+                      <div key={task.id} className={`task-sheet-row ${rowVariant}`}>
+                        <div className="task-sheet-row-top">
+                          <div className="task-sheet-row-id-group">
+                            <span
+                              aria-label={st.label}
+                              title={st.label}
+                              style={{
+                                fontSize: '0.96rem',
+                                lineHeight: 1,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                color:
+                                  task.status === 'done'
+                                    ? '#34d399'
+                                    : task.status === 'pending_done'
+                                    ? '#fbbf24'
+                                    : 'var(--text-muted)',
+                              }}
+                            >
+                              {checkGlyph}
+                            </span>
                             <span
                               className="badge badge-info"
                               style={{
                                 fontSize: '0.65rem',
                                 fontFamily: 'monospace',
-                                padding: '0.06rem 0.36rem',
-                                letterSpacing: '0.02em',
+                                padding: '0.1rem 0.4rem',
+                                letterSpacing: '0.03em',
                               }}
                             >
                               {taskCode}
                             </span>
-                            <span>{task.title}</span>
                           </div>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.14rem' }}>
-                            {getMemberName(task.assignee_id)} · Trọng số {task.weight}
-                          </div>
+                          <span
+                            className={`badge ${st.cls}`}
+                            style={{ fontSize: '0.66rem', whiteSpace: 'nowrap' }}
+                          >
+                            {st.label}
+                          </span>
                         </div>
-                        <span className={`badge ${st.cls}`} style={{ fontSize: '0.66rem' }}>
-                          {st.label}
-                        </span>
+                        <div
+                          className={`task-sheet-row-title ${
+                            task.status === 'done' ? 'task-sheet-row-title--done' : ''
+                          }`}
+                        >
+                          {task.title}
+                        </div>
+                        <div className="task-sheet-row-meta">
+                          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                            {getMemberName(task.assignee_id)}
+                          </span>
+                          <span>Trọng số {task.weight}</span>
+                        </div>
                       </div>
                     );
                   })}
