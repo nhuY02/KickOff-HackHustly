@@ -345,7 +345,7 @@ a:hover {
 
 .layout-2col {
   display: grid;
-  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 368px) minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
 }
@@ -488,16 +488,28 @@ a:hover {
   gap: var(--space-4);
 }
 
-/* Mục tiêu tham gia: đã chọn nền --accent-soft + chữ --accent đậm; chưa chọn viền --border */
+/* Mục tiêu tham gia: lưới 2x2 đều nhau, sắc nét */
+.goal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
 .goal-toggle {
-  padding: var(--space-1) var(--space-3);
-  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  min-height: 36px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-xs);
   font-weight: 500;
+  text-align: center;
+  line-height: 1.3;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }

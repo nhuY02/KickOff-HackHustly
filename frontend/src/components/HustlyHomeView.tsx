@@ -379,7 +379,7 @@ export function HustlyHomeView({
               </span>
               <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>Chọn nhiều</span>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)' }}>
+            <div className="goal-grid">
               {GOAL_OPTIONS.map((opt) => {
                 const selectedGoals: Goal[] =
                   profile.goals && profile.goals.length > 0
